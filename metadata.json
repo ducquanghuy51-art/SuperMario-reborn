@@ -1,0 +1,6 @@
+{
+  "name": "Super Mario 2D Platformer",
+  "description": "Trò chơi 2D Platformer phong cách Super Mario cổ điển với đồ họa Pixel Art, vật lý chuẩn xác, âm thanh 8-bit và 3 màn chơi cuộn ngang.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

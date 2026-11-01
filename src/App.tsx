@@ -1,0 +1,1692 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  Volume2,
+  VolumeX,
+  RotateCcw,
+  Trophy,
+  Skull,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  HelpCircle,
+  X,
+  Play,
+  UserCheck,
+  Check,
+  Map,
+} from 'lucide-react';
+import { soundEngine } from './audio/soundEngine';
+import {
+  TILE_SIZE,
+  CANVAS_WIDTH,
+  CANVAS_HEIGHT,
+  GROUND_ROW,
+  LEVELS,
+  BlockType,
+  LevelConfig,
+} from './game/levels';
+import {
+  drawMarioSprite,
+  drawGoombaSprite,
+  drawBlockTile,
+  drawCoinSprite,
+  drawGoalFlagpole,
+  drawWarpPipe,
+  MARIO_SKINS,
+  MarioSkinId,
+} from './game/sprites';
+
+type GameStatus = 'PLAYING' | 'DYING' | 'GAME_OVER' | 'YOU_WIN';
+
+interface RuntimeBlock {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  type: BlockType;
+  hasCoin: boolean;
+  bounceY: number;
+  bounceVel: number;
+  isTopGround?: boolean;
+  isPipeCollider?: boolean;
+}
+
+interface RuntimePipe {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+interface RuntimeGoomba {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  vx: number;
+  vy: number;
+  state: 'walking' | 'squashed' | 'dead';
+  squashTimer: number;
+}
+
+interface RuntimeCoin {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  collected: boolean;
+}
+
+interface FloatingScore {
+  id: number;
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  alpha: number;
+}
+
+interface PopCoinEffect {
+  id: number;
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+const GRAVITY = 0.56;
+const MAX_FALL_SPEED = 12.5;
+const MOVE_ACCEL = 0.56;
+const MOVE_FRICTION = 0.82;
+const MAX_MOVE_SPEED = 4.65;
+const JUMP_VELOCITY = -12.5;
+const GOOMBA_SPEED = 1.35;
+const COYOTE_FRAMES = 6;
+const JUMP_BUFFER_FRAMES = 6;
+
+function SkinPreviewCanvas({ skinId, isSelected }: { skinId: MarioSkinId; isSelected: boolean }) {
+  const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    let frameId: number;
+    let tick = 0;
+
+    const renderPreview = () => {
+      tick += 1;
+      const canvas = previewCanvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          const fakeVx = isSelected ? 3.5 : 0;
+          drawMarioSprite(
+            ctx,
+            14,
+            7,
+            44,
+            60,
+            'right',
+            true,
+            fakeVx,
+            tick,
+            false,
+            0,
+            skinId
+          );
+        }
+      }
+      frameId = requestAnimationFrame(renderPreview);
+    };
+
+    frameId = requestAnimationFrame(renderPreview);
+    return () => cancelAnimationFrame(frameId);
+  }, [skinId, isSelected]);
+
+  return (
+    <canvas
+      ref={previewCanvasRef}
+      width={72}
+      height={72}
+      className="w-16 h-16 shrink-0 rounded-lg bg-slate-950/90 border border-slate-800"
+    />
+  );
+}
+
+export default function App() {
+  const [currentLevelIdx, setCurrentLevelIdx] = useState<number>(0);
+  const [completedLevelIds, setCompletedLevelIds] = useState<number[]>([]);
+  const [selectedSkin, setSelectedSkin] = useState<MarioSkinId>('classic');
+  const [gameStatus, setGameStatus] = useState<GameStatus>('PLAYING');
+  const [deathReason, setDeathReason] = useState<string>('');
+  const [score, setScore] = useState<number>(0);
+  const [coins, setCoins] = useState<number>(0);
+  const [defeatedGoombas, setDefeatedGoombas] = useState<number>(0);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
+  const [showSkinModal, setShowSkinModal] = useState<boolean>(false);
+  const [showWorldMapModal, setShowWorldMapModal] = useState<boolean>(false);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const selectedSkinRef = useRef<MarioSkinId>(selectedSkin);
+
+  useEffect(() => {
+    selectedSkinRef.current = selectedSkin;
+  }, [selectedSkin]);
+
+  const engineRef = useRef<{
+    status: GameStatus;
+    deathPauseTimer: number;
+    level: LevelConfig;
+    cameraX: number;
+    animTick: number;
+    flagProgress: number;
+    score: number;
+    coins: number;
+    defeatedGoombas: number;
+    player: {
+      x: number;
+      y: number;
+      prevBottom: number;
+      width: number;
+      height: number;
+      vx: number;
+      vy: number;
+      isGrounded: boolean;
+      coyoteTimer: number;
+      jumpBufferTimer: number;
+      facing: 'left' | 'right';
+      squashScaleY: number;
+    };
+    blocks: RuntimeBlock[];
+    pipes: RuntimePipe[];
+    pitSet: Set<number>;
+    goombas: RuntimeGoomba[];
+    worldCoins: RuntimeCoin[];
+    floatingScores: FloatingScore[];
+    popCoins: PopCoinEffect[];
+    particles: Particle[];
+    keys: {
+      left: boolean;
+      right: boolean;
+      jump: boolean;
+    };
+  } | null>(null);
+
+  const spawnParticles = (
+    x: number,
+    y: number,
+    count: number,
+    color: string,
+    speed: number = 3.2
+  ) => {
+    if (!engineRef.current) return;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const spd = speed * (0.5 + Math.random() * 0.7);
+      engineRef.current.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd - 1.2,
+        size: Math.random() > 0.4 ? 5 : 4,
+        color,
+        life: 18 + Math.floor(Math.random() * 10),
+        maxLife: 28,
+      });
+    }
+  };
+
+  const initLevel = useCallback((levelIndex: number, keepScore: boolean = false) => {
+    const level = LEVELS[levelIndex] || LEVELS[0];
+    const pitSet = new Set<number>();
+    level.pitCols.forEach(([start, end]) => {
+      for (let c = start; c <= end; c++) {
+        pitSet.add(c);
+      }
+    });
+
+    const blocks: RuntimeBlock[] = [];
+    for (let c = 0; c < level.totalCols; c++) {
+      if (!pitSet.has(c)) {
+        blocks.push({
+          id: `g_${c}_${GROUND_ROW}`,
+          x: c * TILE_SIZE,
+          y: GROUND_ROW * TILE_SIZE,
+          width: TILE_SIZE,
+          height: TILE_SIZE,
+          type: 'ground',
+          hasCoin: false,
+          bounceY: 0,
+          bounceVel: 0,
+          isTopGround: true,
+        });
+        blocks.push({
+          id: `g_${c}_${GROUND_ROW + 1}`,
+          x: c * TILE_SIZE,
+          y: (GROUND_ROW + 1) * TILE_SIZE,
+          width: TILE_SIZE,
+          height: TILE_SIZE,
+          type: 'ground',
+          hasCoin: false,
+          bounceY: 0,
+          bounceVel: 0,
+          isTopGround: false,
+        });
+      }
+    }
+
+    const pipes: RuntimePipe[] = [];
+    level.pipes.forEach((p) => {
+      const pipeW = TILE_SIZE * 2;
+      const pipeH = p.heightTiles * TILE_SIZE;
+      const pipeX = p.col * TILE_SIZE;
+      const pipeY = (GROUND_ROW - p.heightTiles) * TILE_SIZE;
+      pipes.push({
+        id: p.id,
+        x: pipeX,
+        y: pipeY,
+        width: pipeW,
+        height: pipeH,
+      });
+      blocks.push({
+        id: `pipe_col_${p.id}`,
+        x: pipeX + 2,
+        y: pipeY,
+        width: pipeW - 4,
+        height: pipeH,
+        type: 'stair',
+        hasCoin: false,
+        bounceY: 0,
+        bounceVel: 0,
+        isPipeCollider: true,
+      });
+    });
+
+    level.blocks.forEach((b) => {
+      blocks.push({
+        id: b.id,
+        x: b.col * TILE_SIZE,
+        y: b.row * TILE_SIZE,
+        width: TILE_SIZE,
+        height: TILE_SIZE,
+        type: b.type,
+        hasCoin: Boolean(b.hasCoin),
+        bounceY: 0,
+        bounceVel: 0,
+      });
+    });
+
+    const goombas: RuntimeGoomba[] = level.goombas.map((g) => ({
+      id: g.id,
+      x: g.col * TILE_SIZE + 2,
+      y: g.row * TILE_SIZE + 2,
+      width: 28,
+      height: 30,
+      vx: g.dir * GOOMBA_SPEED,
+      vy: 0,
+      state: 'walking',
+      squashTimer: 0,
+    }));
+
+    const worldCoins: RuntimeCoin[] = level.coins.map((c) => ({
+      id: c.id,
+      x: c.col * TILE_SIZE + 4,
+      y: c.row * TILE_SIZE + 4,
+      width: 24,
+      height: 24,
+      collected: false,
+    }));
+
+    const prevScore = keepScore && engineRef.current ? engineRef.current.score : 0;
+    const prevCoins = keepScore && engineRef.current ? engineRef.current.coins : 0;
+    const prevDefeated = keepScore && engineRef.current ? engineRef.current.defeatedGoombas : 0;
+
+    const startY = GROUND_ROW * TILE_SIZE - 46;
+    engineRef.current = {
+      status: 'PLAYING',
+      deathPauseTimer: 0,
+      level,
+      cameraX: 0,
+      animTick: 0,
+      flagProgress: 0,
+      score: prevScore,
+      coins: prevCoins,
+      defeatedGoombas: prevDefeated,
+      player: {
+        x: 3 * TILE_SIZE,
+        y: startY,
+        prevBottom: startY + 46,
+        width: 28,
+        height: 46,
+        vx: 0,
+        vy: 0,
+        isGrounded: false,
+        coyoteTimer: 0,
+        jumpBufferTimer: 0,
+        facing: 'right',
+        squashScaleY: 1,
+      },
+      blocks,
+      pipes,
+      pitSet,
+      goombas,
+      worldCoins,
+      floatingScores: [],
+      popCoins: [],
+      particles: [],
+      keys: {
+        left: false,
+        right: false,
+        jump: false,
+      },
+    };
+
+    setScore(prevScore);
+    setCoins(prevCoins);
+    setDefeatedGoombas(prevDefeated);
+    setDeathReason('');
+    setGameStatus('PLAYING');
+  }, []);
+
+  useEffect(() => {
+    initLevel(currentLevelIdx, false);
+  }, [currentLevelIdx, initLevel]);
+
+  // Keyboard listeners
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!engineRef.current) return;
+      const state = engineRef.current;
+
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        state.keys.left = true;
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        state.keys.right = true;
+      } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        if (!state.keys.jump) {
+          state.player.jumpBufferTimer = JUMP_BUFFER_FRAMES;
+        }
+        state.keys.jump = true;
+      } else if (e.code === 'KeyR') {
+        initLevel(currentLevelIdx, false);
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!engineRef.current) return;
+      const state = engineRef.current;
+
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        state.keys.left = false;
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        state.keys.right = false;
+      } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        state.keys.jump = false;
+        if (state.player.vy < -4.5) {
+          state.player.vy *= 0.56;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [currentLevelIdx, initLevel]);
+
+  const checkAABB = (
+    ax: number,
+    ay: number,
+    aw: number,
+    ah: number,
+    bx: number,
+    by: number,
+    bw: number,
+    bh: number
+  ) => {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  };
+
+  // Main 60FPS Game Loop
+  useEffect(() => {
+    let animationFrameId: number;
+
+    const addFloatingScore = (x: number, y: number, text: string, color: string = '#FDE047') => {
+      if (!engineRef.current) return;
+      engineRef.current.floatingScores.push({
+        id: Math.random(),
+        x,
+        y,
+        vy: -1.7,
+        text,
+        color,
+        alpha: 1,
+      });
+    };
+
+    const updatePhysics = () => {
+      const state = engineRef.current;
+      if (!state) return;
+
+      state.animTick += 1;
+
+      state.player.squashScaleY += (1 - state.player.squashScaleY) * 0.25;
+
+      for (const blk of state.blocks) {
+        if (blk.bounceY < 0 || blk.bounceVel !== 0) {
+          blk.bounceY += blk.bounceVel;
+          blk.bounceVel += 1.25;
+          if (blk.bounceY >= 0) {
+            blk.bounceY = 0;
+            blk.bounceVel = 0;
+          }
+        }
+      }
+
+      for (let i = state.popCoins.length - 1; i >= 0; i--) {
+        const pc = state.popCoins[i];
+        pc.y += pc.vy;
+        pc.vy += 0.65;
+        pc.life -= 1;
+        if (pc.life <= 0) {
+          state.popCoins.splice(i, 1);
+        }
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.vy += 0.22;
+        pt.life -= 1;
+        if (pt.life <= 0) {
+          state.particles.splice(i, 1);
+        }
+      }
+
+      for (let i = state.floatingScores.length - 1; i >= 0; i--) {
+        const fs = state.floatingScores[i];
+        fs.y += fs.vy;
+        fs.alpha -= 0.022;
+        if (fs.alpha <= 0) {
+          state.floatingScores.splice(i, 1);
+        }
+      }
+
+      if (state.status === 'DYING') {
+        if (state.deathPauseTimer > 0) {
+          state.deathPauseTimer -= 1;
+          if (state.deathPauseTimer === 0) {
+            state.player.vy = -10.5;
+          }
+        } else {
+          state.player.y += state.player.vy;
+          state.player.vy += 0.48;
+          if (state.player.y > CANVAS_HEIGHT + 90) {
+            state.status = 'GAME_OVER';
+            setGameStatus('GAME_OVER');
+          }
+        }
+        return;
+      }
+
+      if (state.status === 'YOU_WIN') {
+        if (state.flagProgress < 1) {
+          state.flagProgress = Math.min(1, state.flagProgress + 0.028);
+        }
+        const groundTop = GROUND_ROW * TILE_SIZE - state.player.height;
+        if (state.player.y < groundTop) {
+          state.player.y = Math.min(groundTop, state.player.y + 4.5);
+        }
+        return;
+      }
+
+      if (state.status !== 'PLAYING') {
+        return;
+      }
+
+      const p = state.player;
+      p.prevBottom = p.y + p.height;
+
+      if (p.isGrounded) {
+        p.coyoteTimer = COYOTE_FRAMES;
+      } else if (p.coyoteTimer > 0) {
+        p.coyoteTimer -= 1;
+      }
+
+      if (p.jumpBufferTimer > 0) {
+        p.jumpBufferTimer -= 1;
+      }
+
+      // 1. Horizontal Movement Input
+      if (state.keys.left && !state.keys.right) {
+        p.vx = Math.max(p.vx - MOVE_ACCEL, -MAX_MOVE_SPEED);
+        p.facing = 'left';
+      } else if (state.keys.right && !state.keys.left) {
+        p.vx = Math.min(p.vx + MOVE_ACCEL, MAX_MOVE_SPEED);
+        p.facing = 'right';
+      } else {
+        p.vx *= MOVE_FRICTION;
+        if (Math.abs(p.vx) < 0.08) p.vx = 0;
+      }
+
+      const activeSkinObj =
+        MARIO_SKINS.find((s) => s.id === selectedSkinRef.current) || MARIO_SKINS[0];
+
+      if (p.isGrounded && Math.abs(p.vx) > 3.4 && state.animTick % 6 === 0) {
+        spawnParticles(
+          p.facing === 'right' ? p.x + 2 : p.x + p.width - 2,
+          p.y + p.height - 2,
+          2,
+          activeSkinObj.particleColor,
+          1.2
+        );
+      }
+
+      // 2. Responsive Jump Execution
+      if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0) {
+        p.vy = JUMP_VELOCITY;
+        p.isGrounded = false;
+        p.coyoteTimer = 0;
+        p.jumpBufferTimer = 0;
+        p.squashScaleY = 1.18;
+        soundEngine.playJump();
+        spawnParticles(p.x + p.width / 2, p.y + p.height, 6, activeSkinObj.particleColor, 2.0);
+      }
+
+      // 3. Apply Horizontal Velocity & Resolve X-Axis Block Collisions
+      p.x += p.vx;
+      if (p.x < state.cameraX + 4) {
+        p.x = state.cameraX + 4;
+        if (p.vx < 0) p.vx = 0;
+      }
+
+      for (const blk of state.blocks) {
+        if (Math.abs(blk.x - p.x) > 104) continue;
+
+        if (checkAABB(p.x, p.y, p.width, p.height, blk.x, blk.y, blk.width, blk.height)) {
+          if (p.vx > 0) {
+            p.x = blk.x - p.width;
+            p.vx = 0;
+          } else if (p.vx < 0) {
+            p.x = blk.x + blk.width;
+            p.vx = 0;
+          }
+        }
+      }
+
+      // 4. Apply Gravity & Resolve Y-Axis Block Collisions
+      const wasAirborne = !p.isGrounded && p.vy > 4;
+      p.vy = Math.min(p.vy + GRAVITY, MAX_FALL_SPEED);
+      p.y += p.vy;
+      p.isGrounded = false;
+
+      for (const blk of state.blocks) {
+        if (Math.abs(blk.x - p.x) > 104) continue;
+
+        if (checkAABB(p.x, p.y, p.width, p.height, blk.x, blk.y, blk.width, blk.height)) {
+          if (p.vy > 0) {
+            p.y = blk.y - p.height;
+            p.vy = 0;
+            p.isGrounded = true;
+            if (wasAirborne) {
+              p.squashScaleY = 0.84;
+            }
+          } else if (p.vy < 0) {
+            p.y = blk.y + blk.height;
+            p.vy = 1.4;
+            if (!blk.isPipeCollider) {
+              blk.bounceY = -8;
+              blk.bounceVel = 0.55;
+            }
+
+            if (blk.type === 'question' && blk.hasCoin) {
+              blk.type = 'empty';
+              blk.hasCoin = false;
+              state.score += 50;
+              state.coins += 1;
+              setScore(state.score);
+              setCoins(state.coins);
+              soundEngine.playCoin();
+              state.popCoins.push({
+                id: Math.random(),
+                x: blk.x + 4,
+                y: blk.y - 24,
+                vy: -7.8,
+                life: 24,
+              });
+              spawnParticles(blk.x + 16, blk.y, 8, '#FDE047', 3.2);
+              addFloatingScore(blk.x + 16, blk.y - 18, '+50', '#FDE047');
+            } else {
+              soundEngine.playBump();
+              spawnParticles(blk.x + 16, blk.y + blk.height, 4, '#FCA044', 1.8);
+            }
+          }
+        }
+      }
+
+      // 5. Pit Fall -> Immediate Game Over
+      if (p.y > CANVAS_HEIGHT + 24) {
+        state.status = 'GAME_OVER';
+        setDeathReason('Mario đã rơi xuống vực sâu!');
+        setGameStatus('GAME_OVER');
+        soundEngine.playGameOver();
+        return;
+      }
+
+      // 6. Collect Floating Coins
+      for (const coin of state.worldCoins) {
+        if (coin.collected) continue;
+        if (checkAABB(p.x, p.y, p.width, p.height, coin.x, coin.y, coin.width, coin.height)) {
+          coin.collected = true;
+          state.score += 50;
+          state.coins += 1;
+          setScore(state.score);
+          setCoins(state.coins);
+          soundEngine.playCoin();
+          spawnParticles(coin.x + 12, coin.y + 12, 7, '#FDE047', 2.6);
+          addFloatingScore(coin.x + 12, coin.y, '+50', '#FDE047');
+        }
+      }
+
+      // 7. Update Goombas & Check Mario-Goomba Collision
+      for (const g of state.goombas) {
+        if (g.state === 'dead') continue;
+
+        if (g.state === 'squashed') {
+          g.squashTimer -= 1;
+          if (g.squashTimer <= 0) {
+            g.state = 'dead';
+          }
+          continue;
+        }
+
+        if (Math.abs(g.x - p.x) > CANVAS_WIDTH * 1.4) continue;
+
+        g.x += g.vx;
+
+        for (const blk of state.blocks) {
+          if (Math.abs(blk.x - g.x) > 96) continue;
+          if (checkAABB(g.x, g.y, g.width, g.height, blk.x, blk.y, blk.width, blk.height)) {
+            if (g.vx > 0) {
+              g.x = blk.x - g.width;
+              g.vx = -GOOMBA_SPEED;
+            } else {
+              g.x = blk.x + blk.width;
+              g.vx = GOOMBA_SPEED;
+            }
+          }
+        }
+
+        g.vy = Math.min(g.vy + GRAVITY, MAX_FALL_SPEED);
+        g.y += g.vy;
+        let goombaGrounded = false;
+
+        for (const blk of state.blocks) {
+          if (Math.abs(blk.x - g.x) > 96) continue;
+          if (checkAABB(g.x, g.y, g.width, g.height, blk.x, blk.y, blk.width, blk.height)) {
+            if (g.vy >= 0) {
+              g.y = blk.y - g.height;
+              g.vy = 0;
+              goombaGrounded = true;
+            }
+          }
+        }
+
+        if (goombaGrounded) {
+          const probeX = g.vx > 0 ? g.x + g.width + 2 : g.x - 2;
+          const probeY = g.y + g.height + 4;
+          const hasFloorAhead = state.blocks.some(
+            (blk) =>
+              probeX >= blk.x &&
+              probeX <= blk.x + blk.width &&
+              probeY >= blk.y &&
+              probeY <= blk.y + blk.height
+          );
+          if (!hasFloorAhead) {
+            g.vx = -g.vx;
+          }
+        }
+
+        if (
+          checkAABB(
+            p.x + 2,
+            p.y + 2,
+            p.width - 4,
+            p.height - 2,
+            g.x + 2,
+            g.y + 2,
+            g.width - 4,
+            g.height - 2
+          )
+        ) {
+          const isStompingFromAbove = p.vy > 0 && p.prevBottom <= g.y + g.height * 0.68;
+
+          if (isStompingFromAbove) {
+            g.state = 'squashed';
+            g.squashTimer = 22;
+            p.vy = -9.2;
+            p.isGrounded = false;
+            p.squashScaleY = 1.2;
+            state.score += 100;
+            state.defeatedGoombas += 1;
+            setScore(state.score);
+            setDefeatedGoombas(state.defeatedGoombas);
+            soundEngine.playStomp();
+            spawnParticles(g.x + 14, g.y + 16, 10, '#FCA044', 3.4);
+            addFloatingScore(g.x + 14, g.y - 8, '+100', '#4ADE80');
+          } else {
+            state.status = 'DYING';
+            state.deathPauseTimer = 14;
+            p.vx = 0;
+            p.vy = 0;
+            setDeathReason('Mario đã chạm phải nấm độc Goomba!');
+            soundEngine.playGameOver();
+            return;
+          }
+        }
+      }
+
+      // 8. Check Victory Condition: Flagpole OR Gold Block
+      const poleX = state.level.goalCol * TILE_SIZE + 16;
+      const groundY = GROUND_ROW * TILE_SIZE;
+      const poleHeight = 256;
+      const goldBlockX = poleX + 44;
+      const goldBlockY = groundY - 96;
+
+      const touchedFlagpole = checkAABB(
+        p.x,
+        p.y,
+        p.width,
+        p.height,
+        poleX - 8,
+        groundY - poleHeight,
+        18,
+        poleHeight
+      );
+      const touchedGoldBlock = checkAABB(
+        p.x,
+        p.y,
+        p.width,
+        p.height,
+        goldBlockX,
+        goldBlockY,
+        32,
+        32
+      );
+
+      if (touchedFlagpole || touchedGoldBlock) {
+        state.status = 'YOU_WIN';
+        state.score += 500;
+        setScore(state.score);
+        setGameStatus('YOU_WIN');
+        setCompletedLevelIds((prev) =>
+          prev.includes(state.level.id) ? prev : [...prev, state.level.id]
+        );
+        soundEngine.playWin();
+        spawnParticles(p.x + 14, p.y, 18, '#FDE047', 4.2);
+        addFloatingScore(p.x + 14, p.y - 16, '+500', '#FDE047');
+        return;
+      }
+
+      // 9. Smooth Side-Scrolling Camera
+      const targetCamX = p.x - CANVAS_WIDTH * 0.35;
+      const maxCamX = state.level.totalCols * TILE_SIZE - CANVAS_WIDTH;
+      if (targetCamX > state.cameraX) {
+        state.cameraX = Math.min(maxCamX, state.cameraX + (targetCamX - state.cameraX) * 0.18);
+      }
+    };
+
+    const renderScene = () => {
+      const canvas = canvasRef.current;
+      const state = engineRef.current;
+      if (!canvas || !state) return;
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.imageSmoothingEnabled = false;
+      const camX = Math.floor(state.cameraX);
+      const biome = state.level.biome;
+
+      // 1. Atmospheric Sky Gradient
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+      skyGrad.addColorStop(0, state.level.skyTopColor);
+      skyGrad.addColorStop(1, state.level.skyBottomColor);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+      const groundY = GROUND_ROW * TILE_SIZE;
+
+      // 2. Biome-Specific Atmospheric Backdrop (Stars, Fireflies, Crystals, Snow, Sun, or Clouds)
+      if (biome === 'night_forest') {
+        // Twinkling Stars & Crescent Moon
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(740 - camX * 0.05, 74, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = state.level.skyTopColor;
+        ctx.beginPath();
+        ctx.arc(750 - camX * 0.05, 68, 21, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (let i = 0; i < 32; i++) {
+          const sx = ((i * 137) % CANVAS_WIDTH);
+          const sy = ((i * 59) % 190) + 16;
+          const twinkle = Math.sin(state.animTick * 0.08 + i) > 0.2 ? 3 : 2;
+          ctx.fillStyle = i % 3 === 0 ? '#FDE047' : '#E2E8F0';
+          ctx.fillRect(sx, sy, twinkle, twinkle);
+        }
+
+        // Glowing Fireflies drifting across the forest
+        for (let i = 0; i < 16; i++) {
+          const fx = ((i * 210 + state.animTick * 0.8) % (state.level.totalCols * TILE_SIZE)) - camX;
+          const fy = 180 + Math.sin(state.animTick * 0.06 + i * 2) * 70;
+          if (fx > -20 && fx < CANVAS_WIDTH + 20) {
+            ctx.fillStyle = 'rgba(190, 242, 100, 0.35)';
+            ctx.beginPath();
+            ctx.arc(fx, fy, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ECFCCB';
+            ctx.fillRect(fx - 2, fy - 2, 4, 4);
+          }
+        }
+      } else if (biome === 'cavern') {
+        // Underground Cavern Ceiling Stalactites & Glowing Crystal Motes
+        ctx.fillStyle = '#0B1120';
+        ctx.fillRect(0, 0, CANVAS_WIDTH, 22);
+        for (let i = 0; i < 48; i++) {
+          const sx = i * 85 - Math.floor(camX * 0.5);
+          if (sx > -60 && sx < CANVAS_WIDTH + 60) {
+            const sh = 24 + (i % 3) * 16;
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.moveTo(sx, 18);
+            ctx.lineTo(sx + 18, 18 + sh);
+            ctx.lineTo(sx + 36, 18);
+            ctx.closePath();
+            ctx.fill();
+
+            // Glowing crystal tip
+            ctx.fillStyle = '#38BDF8';
+            ctx.fillRect(sx + 15, 12 + sh, 6, 6);
+          }
+        }
+      } else if (biome === 'snow_peak') {
+        // Falling Snowflakes
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        for (let i = 0; i < 36; i++) {
+          const sx = (i * 97 - Math.floor(state.animTick * 0.7) + CANVAS_WIDTH * 10) % CANVAS_WIDTH;
+          const sy = (i * 53 + Math.floor(state.animTick * 1.4)) % groundY;
+          ctx.fillRect(sx, sy, i % 2 === 0 ? 4 : 3, i % 2 === 0 ? 4 : 3);
+        }
+      } else if (biome === 'sunset_citadel') {
+        // Giant Crimson-Gold Setting Sun on Horizon
+        const sunX = 680 - camX * 0.08;
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+        ctx.beginPath();
+        ctx.arc(sunX, 145, 58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(sunX, 145, 42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Distant Clouds (for open-sky biomes)
+      if (biome !== 'cavern') {
+        for (let i = 0; i < 18; i++) {
+          const cloudWorldX = i * 260 + 70;
+          const cx = cloudWorldX - Math.floor(camX * 0.35);
+          const cy = i % 2 === 0 ? 58 : 98;
+          if (cx > -120 && cx < CANVAS_WIDTH + 120) {
+            ctx.fillStyle =
+              biome === 'night_forest'
+                ? 'rgba(148, 163, 184, 0.25)'
+                : biome === 'sunset_citadel'
+                ? 'rgba(254, 215, 170, 0.55)'
+                : 'rgba(255, 255, 255, 0.9)';
+            ctx.fillRect(cx, cy, 68, 22);
+            ctx.fillRect(cx + 12, cy - 12, 44, 14);
+          }
+        }
+      }
+
+      // Retro Hills & Bushes along the ground
+      for (let i = 0; i < 24; i++) {
+        const bushCol = i * 5 + 2;
+        const hasPipeNearby = state.level.pipes.some(
+          (pipe) => Math.abs(pipe.col - bushCol) <= 2
+        );
+        if (
+          !hasPipeNearby &&
+          !state.pitSet.has(bushCol) &&
+          !state.pitSet.has(bushCol + 1) &&
+          bushCol < state.level.goalCol - 4
+        ) {
+          const bx = bushCol * TILE_SIZE - camX;
+          if (bx > -120 && bx < CANVAS_WIDTH + 120) {
+            if (i % 2 === 0) {
+              ctx.fillStyle = state.level.hillColor;
+              ctx.beginPath();
+              ctx.moveTo(bx, groundY);
+              ctx.lineTo(bx + 36, groundY - 46);
+              ctx.lineTo(bx + 52, groundY - 46);
+              ctx.lineTo(bx + 88, groundY);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = state.level.groundTopRimColor;
+              ctx.fillRect(bx + 4, groundY - 18, 52, 18);
+              ctx.fillRect(bx + 14, groundY - 26, 32, 10);
+            }
+          }
+        }
+      }
+
+      // Deep Pit Abyss Shading
+      state.level.pitCols.forEach(([startCol, endCol]) => {
+        const px = startCol * TILE_SIZE - camX;
+        const pw = (endCol - startCol + 1) * TILE_SIZE;
+        if (px + pw > 0 && px < CANVAS_WIDTH) {
+          const grad = ctx.createLinearGradient(0, groundY, 0, CANVAS_HEIGHT);
+          grad.addColorStop(0, 'rgba(15, 23, 42, 0.35)');
+          grad.addColorStop(1, 'rgba(2, 6, 23, 0.92)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(px, groundY, pw, CANVAS_HEIGHT - groundY);
+        }
+      });
+
+      // 3. Blocks (with biome-custom ground & brick colors)
+      for (const blk of state.blocks) {
+        if (blk.isPipeCollider) continue;
+        const screenX = blk.x - camX;
+        if (screenX + blk.width < -10 || screenX > CANVAS_WIDTH + 10) continue;
+        drawBlockTile(
+          ctx,
+          blk.type,
+          screenX,
+          blk.y + Math.floor(blk.bounceY),
+          blk.width,
+          state.animTick,
+          Boolean(blk.isTopGround),
+          state.level.groundFillColor,
+          state.level.groundTopRimColor,
+          state.level.brickFillColor
+        );
+      }
+
+      // 4. Classic Green Warp Pipes
+      for (const pipe of state.pipes) {
+        const screenX = pipe.x - camX;
+        if (screenX + pipe.width < -10 || screenX > CANVAS_WIDTH + 10) continue;
+        drawWarpPipe(ctx, screenX, pipe.y, pipe.width, pipe.height);
+      }
+
+      // 5. End Flagpole, Gold Block & Castle
+      const poleScreenX = state.level.goalCol * TILE_SIZE + 16 - camX;
+      if (poleScreenX > -160 && poleScreenX < CANVAS_WIDTH + 240) {
+        drawGoalFlagpole(ctx, poleScreenX, groundY, 256, state.flagProgress, state.animTick);
+      }
+
+      // 6. Coins
+      for (const coin of state.worldCoins) {
+        if (coin.collected) continue;
+        const screenX = coin.x - camX;
+        if (screenX + coin.width < 0 || screenX > CANVAS_WIDTH) continue;
+        drawCoinSprite(ctx, screenX, coin.y, coin.width, state.animTick);
+      }
+
+      for (const pc of state.popCoins) {
+        drawCoinSprite(ctx, pc.x - camX, pc.y, 24, state.animTick * 2);
+      }
+
+      // 7. Goombas
+      for (const g of state.goombas) {
+        if (g.state === 'dead') continue;
+        const screenX = g.x - camX;
+        if (screenX + g.width < -20 || screenX > CANVAS_WIDTH + 20) continue;
+        drawGoombaSprite(
+          ctx,
+          screenX,
+          g.y,
+          g.width,
+          g.height,
+          g.state,
+          state.animTick
+        );
+      }
+
+      // 8. Mario
+      const p = state.player;
+      const baseVisualW = 36;
+      const baseVisualH = 50;
+      const drawH = Math.round(baseVisualH * p.squashScaleY);
+      const drawW = Math.round(baseVisualW * (2 - p.squashScaleY));
+      const drawX = Math.floor(p.x - camX + (p.width - drawW) / 2);
+      const drawY = Math.floor(p.y + (p.height - drawH));
+
+      drawMarioSprite(
+        ctx,
+        drawX,
+        drawY,
+        drawW,
+        drawH,
+        p.facing,
+        p.isGrounded,
+        p.vx,
+        state.animTick,
+        state.status === 'DYING',
+        p.vy,
+        selectedSkinRef.current
+      );
+
+      // 9. Particles
+      for (const pt of state.particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.floor(pt.x - camX), Math.floor(pt.y), pt.size, pt.size);
+        ctx.restore();
+      }
+
+      // 10. Floating Scores
+      for (const fs of state.floatingScores) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, fs.alpha);
+        ctx.font = 'bold 15px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0F172A';
+        ctx.fillText(fs.text, fs.x - camX + 1, fs.y + 1);
+        ctx.fillStyle = fs.color;
+        ctx.fillText(fs.text, fs.x - camX, fs.y);
+        ctx.restore();
+      }
+    };
+
+    const tick = () => {
+      updatePhysics();
+      renderScene();
+      animationFrameId = requestAnimationFrame(tick);
+    };
+
+    animationFrameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animationFrameId);
+  }, []);
+
+  const handleToggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    soundEngine.setMuted(nextMuted);
+  };
+
+  const handleRestart = () => {
+    initLevel(currentLevelIdx, false);
+  };
+
+  const handleNextLevel = () => {
+    const nextIdx = (currentLevelIdx + 1) % LEVELS.length;
+    setCurrentLevelIdx(nextIdx);
+    initLevel(nextIdx, true);
+  };
+
+  const setVirtualKey = (key: 'left' | 'right' | 'jump', pressed: boolean) => {
+    if (!engineRef.current) return;
+    const state = engineRef.current;
+    if (key === 'jump') {
+      if (pressed && !state.keys.jump) {
+        state.player.jumpBufferTimer = JUMP_BUFFER_FRAMES;
+      } else if (!pressed && state.player.vy < -4.5) {
+        state.player.vy *= 0.56;
+      }
+    }
+    state.keys[key] = pressed;
+  };
+
+  const currentLevel = LEVELS[currentLevelIdx];
+  const currentSkinInfo = MARIO_SKINS.find((s) => s.id === selectedSkin) || MARIO_SKINS[0];
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+      {/* Streamlined Top Bar — Strict 3-Zone Contract */}
+      <header className="flex items-center justify-between gap-8 px-6 h-14 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+        <a
+          href="#top"
+          onClick={(e) => {
+            e.preventDefault();
+            handleRestart();
+          }}
+          className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+        >
+          Super Mario 2D
+        </a>
+
+        <nav className="flex items-center gap-7 text-sm font-medium">
+          <button
+            onClick={() => setShowWorldMapModal(true)}
+            className="py-4 text-amber-400 hover:text-amber-300 font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Hành trình ({LEVELS.length} vùng đất)
+          </button>
+          <button
+            onClick={() => setShowSkinModal(true)}
+            className="py-4 text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Nhân vật
+          </button>
+          <button
+            onClick={() => setShowHelpModal(true)}
+            className="py-4 text-slate-400 hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Luật chơi
+          </button>
+        </nav>
+
+        <div className="flex items-center shrink-0">
+          <button
+            onClick={handleRestart}
+            className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-amber-400 rounded-md hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Chơi lại
+          </button>
+        </div>
+      </header>
+
+      {/* Main Game Workspace */}
+      <main className="flex-1 flex flex-col items-center justify-center px-4 py-3 max-w-[1120px] w-full mx-auto">
+        <div className="w-full max-w-[896px] rounded-xl border border-slate-800/90 bg-slate-900/90 shadow-2xl overflow-hidden">
+          {/* Interactive 6-World Named Selector Grid — Zero Horizontal Scrollbar */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 px-3 py-2 bg-slate-950/80 border-b border-slate-800/90">
+            {LEVELS.map((lvl, idx) => {
+              const isActive = currentLevelIdx === idx;
+              const isDone = completedLevelIds.includes(lvl.id);
+              return (
+                <button
+                  key={lvl.id}
+                  onClick={() => setCurrentLevelIdx(idx)}
+                  className={`px-2 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1 truncate ${
+                    isActive
+                      ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
+                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-800/80'
+                  }`}
+                  title={`${idx + 1}. ${lvl.name} — ${lvl.subtitle}`}
+                >
+                  <span className="truncate">
+                    {idx + 1}. {lvl.shortName}
+                  </span>
+                  {isDone && (
+                    <Check
+                      className={`w-3 h-3 shrink-0 ${
+                        isActive ? 'text-slate-950' : 'text-emerald-400'
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Sleek Unified Vietnamese HUD Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-2.5 bg-slate-900 border-b border-slate-800/90 text-xs">
+            <div className="flex items-center gap-3 text-slate-400">
+              <span>
+                Điểm số{' '}
+                <strong className="font-mono font-bold text-sm text-amber-400 ml-1">
+                  {String(score).padStart(5, '0')}
+                </strong>
+              </span>
+              <span className="text-slate-700" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                Tiền xu{' '}
+                <strong className="font-mono font-bold text-sm text-yellow-300 ml-1">
+                  {String(coins).padStart(2, '0')}
+                </strong>
+              </span>
+              <span className="text-slate-700" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                Hạ Goomba{' '}
+                <strong className="font-mono font-bold text-sm text-emerald-400 ml-1">
+                  {defeatedGoombas}
+                </strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3 text-slate-300">
+              <span className="text-slate-400">{currentLevel.chapterTitle}</span>
+              <span className="text-slate-700" aria-hidden="true">
+                ·
+              </span>
+              <button
+                onClick={() => setShowSkinModal(true)}
+                className="inline-flex items-center gap-1.5 text-amber-300 hover:text-amber-200 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title="Đổi phiên bản Mario"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>{currentSkinInfo.name}</span>
+              </button>
+              <span className="text-slate-700" aria-hidden="true">
+                ·
+              </span>
+              <button
+                onClick={handleToggleMute}
+                className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isMuted ? (
+                  <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span>{isMuted ? 'Tắt tiếng' : 'Âm thanh'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 2D Canvas Viewport */}
+          <div className="relative w-full aspect-[2/1] bg-[#0F172A] overflow-hidden select-none">
+            <canvas
+              ref={canvasRef}
+              width={CANVAS_WIDTH}
+              height={CANVAS_HEIGHT}
+              className="w-full h-full block"
+            />
+
+            {/* GAME OVER OVERLAY */}
+            {gameStatus === 'GAME_OVER' && (
+              <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-6 z-20">
+                <div className="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-xl p-6 text-center shadow-2xl">
+                  <div className="w-11 h-11 rounded-full bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto mb-3">
+                    <Skull className="w-5 h-5" />
+                  </div>
+                  <h2 className="font-display text-2xl font-bold text-white tracking-tight mb-1">
+                    Game Over
+                  </h2>
+                  <p className="text-sm text-slate-300 mb-5">
+                    {deathReason || 'Mario đã gặp nạn trên hành trình!'}
+                  </p>
+
+                  <div className="flex items-center justify-center gap-3 text-xs text-slate-400 mb-5 py-2.5 border-y border-slate-800">
+                    <span>
+                      Điểm: <strong className="font-mono text-amber-400">{score}</strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Xu: <strong className="font-mono text-yellow-300">{coins}</strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Goomba: <strong className="font-mono text-emerald-400">{defeatedGoombas}</strong>
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={handleRestart}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Chơi lại</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* YOU WIN OVERLAY */}
+            {gameStatus === 'YOU_WIN' && (
+              <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-6 z-20">
+                <div className="max-w-sm w-full bg-slate-900 border border-amber-500/40 rounded-xl p-6 text-center shadow-2xl">
+                  <div className="w-11 h-11 rounded-full bg-amber-400/15 text-amber-400 flex items-center justify-center mx-auto mb-3">
+                    <Trophy className="w-5 h-5" />
+                  </div>
+                  <h2 className="font-display text-2xl font-bold text-amber-400 tracking-tight mb-1">
+                    You Win
+                  </h2>
+                  <p className="text-sm text-slate-300 mb-5">
+                    Chinh phục thành công vùng đất <strong className="text-white">{currentLevel.name}</strong>!
+                  </p>
+
+                  <div className="flex items-center justify-center gap-3 text-xs text-slate-300 mb-5 py-2.5 border-y border-slate-800">
+                    <span>
+                      Điểm: <strong className="font-mono text-amber-400">{score}</strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Xu: <strong className="font-mono text-yellow-300">{coins}</strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      Goomba: <strong className="font-mono text-emerald-400">{defeatedGoombas}</strong>
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-center gap-2.5">
+                    <button
+                      onClick={handleRestart}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Chơi lại</span>
+                    </button>
+
+                    {currentLevelIdx < LEVELS.length - 1 && (
+                      <button
+                        onClick={handleNextLevel}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                        <span>Vùng đất tiếp</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Compact Footer Control Deck */}
+          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-2.5 bg-slate-900 border-t border-slate-800/90 text-xs">
+            <div className="flex flex-wrap items-center gap-2.5 text-slate-400">
+              <span>
+                Di chuyển <strong className="text-slate-200 font-medium">← →</strong>
+              </span>
+              <span className="text-slate-700" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                Nhảy <strong className="text-amber-400 font-medium">Phím Cách (Nhấn nhẹ / Giữ)</strong>
+              </span>
+              <span className="text-slate-700" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                Giẫm lên đầu Goomba <strong className="text-emerald-400 font-mono">+100 điểm</strong>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onMouseDown={() => setVirtualKey('left', true)}
+                onMouseUp={() => setVirtualKey('left', false)}
+                onMouseLeave={() => setVirtualKey('left', false)}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  setVirtualKey('left', true);
+                }}
+                onTouchEnd={() => setVirtualKey('left', false)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-amber-400 active:text-slate-950 text-slate-200 rounded-md border border-slate-700/80 text-xs font-medium inline-flex items-center gap-1 transition-colors select-none cursor-pointer whitespace-nowrap shrink-0"
+                aria-label="Đi sang trái"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Trái</span>
+              </button>
+
+              <button
+                type="button"
+                onMouseDown={() => setVirtualKey('right', true)}
+                onMouseUp={() => setVirtualKey('right', false)}
+                onMouseLeave={() => setVirtualKey('right', false)}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  setVirtualKey('right', true);
+                }}
+                onTouchEnd={() => setVirtualKey('right', false)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-amber-400 active:text-slate-950 text-slate-200 rounded-md border border-slate-700/80 text-xs font-medium inline-flex items-center gap-1 transition-colors select-none cursor-pointer whitespace-nowrap shrink-0"
+                aria-label="Đi sang phải"
+              >
+                <span>Phải</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onMouseDown={() => setVirtualKey('jump', true)}
+                onMouseUp={() => setVirtualKey('jump', false)}
+                onMouseLeave={() => setVirtualKey('jump', false)}
+                onTouchStart={(e) => {
+                  e.preventDefault();
+                  setVirtualKey('jump', true);
+                }}
+                onTouchEnd={() => setVirtualKey('jump', false)}
+                className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-colors select-none cursor-pointer whitespace-nowrap shrink-0"
+                aria-label="Nhảy"
+              >
+                <ArrowUp className="w-3.5 h-3.5" />
+                <span>Nhảy</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      {/* World Map / 6 Story Levels Modal */}
+      {showWorldMapModal && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Map className="w-4 h-4 text-amber-400" />
+                <h3 className="font-display text-base font-bold text-white">
+                  Bản Đồ Hành Trình — 6 Vùng Đất Phiêu Lưu
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowWorldMapModal(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
+                aria-label="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto pr-1">
+              {LEVELS.map((lvl, idx) => {
+                const isCurrent = currentLevelIdx === idx;
+                const isCompleted = completedLevelIds.includes(lvl.id);
+                return (
+                  <button
+                    key={lvl.id}
+                    onClick={() => {
+                      setCurrentLevelIdx(idx);
+                      setShowWorldMapModal(false);
+                    }}
+                    className={`flex flex-col justify-between p-4 rounded-xl border text-left transition-all cursor-pointer ${
+                      isCurrent
+                        ? 'bg-slate-800/90 border-amber-400 shadow-md'
+                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 hover:bg-slate-800/40'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-400 mb-1">
+                        <span>{lvl.chapterTitle}</span>
+                        <span>{lvl.difficultyLabel}</span>
+                      </div>
+                      <h4 className="font-display text-sm font-bold text-white mb-1.5 flex items-center gap-2">
+                        <span>{lvl.name}</span>
+                        {isCompleted && (
+                          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                        )}
+                      </h4>
+                      <p className="text-xs text-slate-300 leading-relaxed mb-3">
+                        {lvl.subtitle}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs">
+                      <span className="text-slate-400 font-mono">
+                        {lvl.goombas.length} Goomba · {lvl.pitCols.length} vực sâu
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          isCurrent ? 'text-amber-400' : 'text-slate-300'
+                        }`}
+                      >
+                        {isCurrent ? 'Đang chơi' : 'Khởi hành →'}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Character Skin Selection Modal */}
+      {showSkinModal && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="max-w-xl w-full bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-amber-400" />
+                <h3 className="font-display text-base font-bold text-white">
+                  Chọn Phiên Bản Nhân Vật Mario
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowSkinModal(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
+                aria-label="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+              {MARIO_SKINS.map((skin) => {
+                const isSelected = selectedSkin === skin.id;
+                return (
+                  <button
+                    key={skin.id}
+                    onClick={() => {
+                      setSelectedSkin(skin.id);
+                      soundEngine.playCoin();
+                    }}
+                    className={`w-full flex items-center gap-4 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-slate-800/90 border-amber-400/80 shadow-md'
+                        : 'bg-slate-950/50 border-slate-800 hover:border-slate-700 hover:bg-slate-800/40'
+                    }`}
+                  >
+                    <SkinPreviewCanvas skinId={skin.id} isSelected={isSelected} />
+
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="font-display text-sm font-bold text-white">
+                          {skin.name}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          · Phù hiệu {skin.emblemLetter}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">
+                        {skin.tagline}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0">
+                      {isSelected ? (
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold whitespace-nowrap">
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Đang chọn</span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-medium whitespace-nowrap">
+                          Chọn
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                onClick={() => setShowSkinModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Vào chơi ngay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Help / Rules Modal */}
+      {showHelpModal && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <HelpCircle className="w-4 h-4 text-amber-400" />
+                <h3 className="font-display text-base font-bold text-white">
+                  Luật chơi & Điều khiển
+                </h3>
+              </div>
+              <button
+                onClick={() => setShowHelpModal(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
+                aria-label="Đóng"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
+              <p>
+                <strong className="text-white">1. Di chuyển & Lực nhảy linh hoạt:</strong> Dùng phím mũi tên{' '}
+                <code className="text-amber-300 font-mono">←</code>{' '}
+                <code className="text-amber-300 font-mono">→</code> để di chuyển. Nhấn nhẹ{' '}
+                <code className="text-amber-300 font-mono">Space</code> để nhảy thấp hoặc giữ{' '}
+                <code className="text-amber-300 font-mono">Space</code> để nhảy cao vượt qua ống nước và vực sâu.
+              </p>
+              <p>
+                <strong className="text-white">2. Tiêu diệt Goomba:</strong> Chạm vào hông Goomba sẽ khiến Mario thua cuộc. Hãy nhảy lên và rơi từ trên xuống trúng đỉnh đầu Goomba để tiêu diệt nó (<strong className="text-emerald-400">+100 điểm</strong>).
+              </p>
+              <p>
+                <strong className="text-white">3. Khối dấu hỏi (?):</strong> Nhảy húc từ dưới lên vào các khối <strong className="text-amber-400">?</strong> để thu thập tiền xu (<strong className="text-yellow-300">+50 điểm</strong>).
+              </p>
+              <p>
+                <strong className="text-white">4. Về đích:</strong> Chạm vào <strong className="text-amber-400">Cán cờ</strong> hoặc <strong className="text-amber-400">Khối vàng (★)</strong> ở cuối bản đồ để giành chiến thắng.
+              </p>
+            </div>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                onClick={() => setShowHelpModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Tiếp tục chơi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
