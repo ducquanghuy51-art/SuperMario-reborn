@@ -116,3 +116,64 @@
   .touch-control { min-height: 42px; min-width: 52px; }
   .touch-jump { min-width: 72px; }
 }
+@media (orientation: portrait) and (pointer: coarse) {
+  main:has(.game-shell) {
+    justify-content: flex-start;
+    padding-top: clamp(24px, 8dvh, 96px);
+  }
+  .game-shell { max-width: 100%; overflow: visible; }
+  .game-viewport { overflow: hidden; }
+  .control-deck {
+    position: fixed;
+    z-index: 30;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(24px, env(safe-area-inset-bottom));
+    padding: 10px 14px;
+    border: 1px solid #334155;
+    border-radius: 18px;
+    background: #0f172af2;
+    box-shadow: 0 6px 24px #0005;
+  }
+  .touch-control { min-width: clamp(56px, 9vw, 82px); min-height: clamp(56px, 9vw, 82px); }
+  .touch-jump { min-width: clamp(80px, 13vw, 118px); }
+}
+
+@media (orientation: landscape) and (pointer: coarse) {
+  main:has(.game-shell) {
+    padding: 6px max(12px, env(safe-area-inset-right)) 76px max(12px, env(safe-area-inset-left));
+    justify-content: center;
+  }
+  .game-shell {
+    width: 100%;
+    max-width: min(100%, calc((100dvh - 160px) * 2));
+    overflow: visible;
+    border-radius: 14px;
+  }
+  .game-viewport { overflow: hidden; border-radius: 0 0 12px 12px; }
+  .game-viewport canvas { touch-action: none; }
+  .control-deck {
+    position: fixed;
+    z-index: 30;
+    left: max(18px, env(safe-area-inset-left));
+    right: max(18px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    padding: 0;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+  .touch-controls { justify-content: space-between; }
+  .touch-control {
+    min-width: clamp(54px, 7vw, 84px);
+    min-height: clamp(48px, 8dvh, 72px);
+    border-radius: 16px;
+    background: #1e293bed;
+    box-shadow: 0 4px 12px #0005;
+    pointer-events: auto;
+  }
+  .touch-jump {
+    min-width: clamp(80px, 10vw, 120px);
+    background: #fbbf24;
+  }
+}

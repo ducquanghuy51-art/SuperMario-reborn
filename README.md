@@ -19,6 +19,6 @@ Workflow `.github/workflows/android-build.yml` tạo APK debug trong Artifacts k
 
 ## Điều khiển
 
-Dùng phím mũi tên hoặc A/D để di chuyển, Space, W hoặc mũi tên lên để nhảy. Trên màn hình cảm ứng, giữ nút trái/phải và chạm Nhảy bằng ngón khác. Nút tạm dừng và nút Back Android điều khiển trạng thái chơi. Ứng dụng lưu màn, nhân vật, âm thanh, điểm cao và các màn đã hoàn thành trên thiết bị. Game chạy ngoại tuyến.
+Dùng phím mũi tên hoặc A/D để di chuyển, Space, W hoặc mũi tên lên để nhảy. Trên màn hình cảm ứng, giữ nút trái/phải và chạm Nhảy bằng ngón khác. Bản Android khóa hướng ngang, với nút di chuyển bên trái và nút nhảy bên phải. Nút tạm dừng và nút Back Android điều khiển trạng thái chơi. Ứng dụng lưu màn, nhân vật, âm thanh, điểm cao và các màn đã hoàn thành trên thiết bị. Game chạy ngoại tuyến.
 
 Hình ảnh và tên nhân vật thuộc chủ sở hữu tương ứng. Kiểm tra quyền sử dụng trước khi phân phối công khai.
