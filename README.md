@@ -21,4 +21,10 @@ Workflow `.github/workflows/android-build.yml` tạo APK debug trong Artifacts k
 
 Dùng phím mũi tên hoặc A/D để di chuyển, Space, W hoặc mũi tên lên để nhảy. Trên màn hình cảm ứng, giữ nút trái/phải và chạm Nhảy bằng ngón khác. Bản Android khóa hướng ngang, với nút di chuyển bên trái và nút nhảy bên phải. Nút tạm dừng và nút Back Android điều khiển trạng thái chơi. Ứng dụng lưu màn, nhân vật, âm thanh, điểm cao và các màn đã hoàn thành trên thiết bị. Game chạy ngoại tuyến.
 
+## Điều hướng và kỷ lục
+
+Thanh đầu gồm Màn đấu, Nhân vật, Hướng dẫn và Kỷ lục. Dùng biểu tượng bản đồ cạnh tên màn để chọn màn. Kỷ lục lưu tối đa 10 lượt điểm cao nhất khi qua màn hoặc thua, kèm màn, số xu và ngày. Điểm cao cũ vẫn được giữ khi cập nhật.
+
+Trên Android, chạm tên SuperMario Reborn ở góc đầu thanh để mở PokéConnect nếu đã cài. Hai trò chơi lưu thành tích riêng trên thiết bị. Khi chuyển ứng dụng, trò chơi đang chạy sẽ tạm dừng.
+
 Hình ảnh và tên nhân vật thuộc chủ sở hữu tương ứng. Kiểm tra quyền sử dụng trước khi phân phối công khai.

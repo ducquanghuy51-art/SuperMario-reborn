@@ -1,0 +1,18 @@
+.game-switch-overlay {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center;
+  padding: 16px; background: #020617bb;
+}
+.game-switch-dialog {
+  width: min(360px, 100%); padding: 20px; border: 1px solid #36465c;
+  border-radius: 16px; background: #152135; color: #e2e8f0; box-shadow: 0 16px 40px #0005;
+}
+.game-switch-heading, .game-switch-heading span, .game-switch-open { display: flex; align-items: center; }
+.game-switch-heading { justify-content: space-between; font-weight: 700; }
+.game-switch-heading span { gap: 8px; }
+.game-switch-heading button { padding: 6px; color: #a5b4c8; cursor: pointer; }
+.game-switch-dialog p { margin: 10px 0; font-size: 13px; color: #a5b4c8; }
+.game-switch-open {
+  width: 100%; justify-content: space-between; padding: 12px; border: 1px solid #475569;
+  border-radius: 10px; background: #223149; color: #f8fafc; font-weight: 600; cursor: pointer;
+}
+.game-switch-dialog .game-switch-error { color: #fbbf24; }

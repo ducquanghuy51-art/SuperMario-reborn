@@ -52,6 +52,7 @@
   align-items: center;
 }
 .game-brand { gap: 9px; min-width: 0; white-space: nowrap; }
+button.game-brand { justify-self: start; cursor: pointer; color: #a5b4c8; }
 .brand-mark {
   display: grid;
   place-items: center;
@@ -82,6 +83,9 @@
   cursor: pointer;
 }
 .game-navigation button { padding: 0 10px; }
+.game-navigation button[aria-current="page"] {
+  color: #fde68a; background: #fbbf2414; border-color: #fbbf2433;
+}
 .game-navigation button:hover, .header-actions button:hover { color: #f8fafc; background: #202d40; }
 .header-actions { justify-content: flex-end; gap: 5px; }
 .header-actions button { min-width: 36px; padding: 0 8px; }
@@ -101,6 +105,8 @@
 .hud-level svg { flex: none; color: var(--chrome-accent); }
 .hud-level-number { flex: none; color: #f8fafc; font-weight: 700; }
 .hud-level-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-level-button { display: grid; place-items: center; padding: 4px; color: #a5b4c8; cursor: pointer; }
+.select-level-button:hover { color: #fde68a; }
 .hud-metrics { gap: 12px; flex: none; }
 .hud-metric { gap: 5px; font-variant-numeric: tabular-nums; color: #e2e8f0; }
 .hud-metric strong { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 700; }
@@ -175,6 +181,29 @@
 .pause-overlay h2 { font-size: 24px; font-weight: 700; margin-bottom: 12px; }
 .pause-overlay button { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 10px; background: #fbbf24; color: #172033; font-weight: 700; }
 .game-header, .game-shell { -webkit-tap-highlight-color: transparent; }
+.mario-records {
+  width: min(470px, 100%); max-height: 90dvh; overflow-y: auto; padding: 20px;
+  border: 1px solid #35445a; border-radius: 16px; background: #152135; color: #e2e8f0;
+  box-shadow: 0 16px 40px #0005;
+}
+.mario-records-heading, .mario-records-heading h2, .mario-records-best,
+.mario-records-list li { display: flex; align-items: center; }
+.mario-records-heading, .mario-records-best { justify-content: space-between; }
+.mario-records-heading h2 { gap: 8px; font-size: 20px; font-weight: 700; }
+.mario-records-heading h2 svg, .record-rank { color: #fbbf24; }
+.mario-records-heading button { padding: 6px; cursor: pointer; color: #a5b4c8; }
+.mario-records-sub, .mario-records-empty { color: #a5b4c8; font-size: 13px; }
+.mario-records-sub { margin: 4px 0 14px; }
+.mario-records-best { padding: 12px; border-radius: 10px; background: #fbbf2414; color: #fde68a; }
+.mario-records-best strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.mario-records-list { margin: 12px 0; }
+.mario-records-list li { gap: 12px; padding: 9px 0; border-bottom: 1px solid #35445a; }
+.mario-records-list li div { flex: 1; }
+.mario-records-list small { display: block; color: #a5b4c8; font-size: 11px; }
+.mario-records-list time { color: #a5b4c8; font-size: 11px; }
+.record-rank { font-weight: 700; }
+.mario-records-empty { padding: 16px 0; }
+.mario-records-close { margin-top: 10px; padding: 8px 14px; border-radius: 9px; background: #fbbf24; color: #172033; font-weight: 700; cursor: pointer; }
 @media (pointer: coarse) {
   .level-strip, .control-hint { display: none; }
 }

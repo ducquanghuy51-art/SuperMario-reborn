@@ -21,8 +21,12 @@ import {
   Coins,
   Star,
   Flag,
+  ChevronDown,
+  Gamepad2,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
+import { GameSwitcherDialog } from './GameSwitcher';
+import { addMarioRecord, readMarioRecords } from './game/marioRecords';
 import {
   TILE_SIZE,
   CANVAS_WIDTH,
@@ -239,6 +243,10 @@ export default function App() {
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [showSkinModal, setShowSkinModal] = useState<boolean>(false);
   const [showWorldMapModal, setShowWorldMapModal] = useState<boolean>(false);
+  const [showRecordsModal, setShowRecordsModal] = useState(false);
+  const [showSwitcher, setShowSwitcher] = useState(false);
+  const [records, setRecords] = useState(() => readMarioRecords(readSetting<unknown>('mario-records-v1', [])));
+  const recordedStatus = useRef<GameStatus>('PLAYING');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const selectedSkinRef = useRef<MarioSkinId>(selectedSkin);
@@ -253,12 +261,12 @@ export default function App() {
   }, [currentLevelIdx, completedLevelIds, selectedSkin, bestScore]);
 
   useEffect(() => {
-    pausedRef.current = isPaused || showHelpModal || showSkinModal || showWorldMapModal;
+    pausedRef.current = isPaused || showHelpModal || showSkinModal || showWorldMapModal || showRecordsModal || showSwitcher;
     if (pausedRef.current && engineRef.current) {
       engineRef.current.keys = { left: false, right: false, jump: false };
       soundEngine.suspend();
     }
-  }, [isPaused, showHelpModal, showSkinModal, showWorldMapModal]);
+  }, [isPaused, showHelpModal, showSkinModal, showWorldMapModal, showRecordsModal, showSwitcher]);
 
   useEffect(() => {
     if (Capacitor.isNativePlatform() && (gameStatus === 'YOU_WIN' || gameStatus === 'GAME_OVER')) {
@@ -289,14 +297,16 @@ export default function App() {
     let removed = false;
     let cleanup: (() => void) | undefined;
     void NativeApp.addListener('backButton', () => {
-      if (showHelpModal) setShowHelpModal(false);
+      if (showSwitcher) setShowSwitcher(false);
+      else if (showRecordsModal) setShowRecordsModal(false);
+      else if (showHelpModal) setShowHelpModal(false);
       else if (showSkinModal) setShowSkinModal(false);
       else if (showWorldMapModal) setShowWorldMapModal(false);
       else if (isPaused) setIsPaused(false);
       else setIsPaused(true);
     }).then((handle) => { if (removed) void handle.remove(); else cleanup = () => { void handle.remove(); }; });
     return () => { removed = true; cleanup?.(); };
-  }, [showHelpModal, showSkinModal, showWorldMapModal, isPaused]);
+  }, [showHelpModal, showSkinModal, showWorldMapModal, showRecordsModal, showSwitcher, isPaused]);
 
   useEffect(() => {
     selectedSkinRef.current = selectedSkin;
@@ -1306,25 +1316,43 @@ export default function App() {
     if (score > bestScore) setBestScore(score);
   }, [score, bestScore]);
 
+  useEffect(() => {
+    if (gameStatus === 'PLAYING') { recordedStatus.current = 'PLAYING'; return; }
+    if ((gameStatus !== 'YOU_WIN' && gameStatus !== 'GAME_OVER') || recordedStatus.current === gameStatus) return;
+    recordedStatus.current = gameStatus;
+    const state = engineRef.current;
+    if (!state) return;
+    const entry = { score: state.score, coins: state.coins, level: currentLevelIdx + 1,
+      won: gameStatus === 'YOU_WIN', date: new Date().toISOString() };
+    setRecords((previous) => addMarioRecord(previous, entry));
+  }, [gameStatus, currentLevelIdx]);
+
+  useEffect(() => {
+    try { localStorage.setItem('mario-records-v1', JSON.stringify(records)); } catch { /* Storage unavailable */ }
+  }, [records]);
+
   const currentLevel = LEVELS[currentLevelIdx];
   const currentSkinInfo = MARIO_SKINS.find((s) => s.id === selectedSkin) || MARIO_SKINS[0];
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       <header className="game-header">
-        <div className="game-brand" aria-label="SuperMario Reborn">
+        <button type="button" className="game-brand" onClick={() => setShowSwitcher(true)} aria-label="Trò chơi khác">
           <span className="brand-mark" aria-hidden="true">M</span>
-          <span className="brand-name">SuperMario <small>Reborn</small></span>
-        </div>
+          <span className="brand-name">SuperMario <small>Reborn</small></span><ChevronDown size={14} aria-hidden="true" />
+        </button>
         <nav className="game-navigation" aria-label="Menu trò chơi">
-          <button type="button" onClick={() => setShowWorldMapModal(true)} aria-label="Chọn màn" title="Chọn màn">
-            <Map size={17} /><span>Chọn màn</span>
+          <button type="button" aria-label="Màn đấu" title="Màn đấu" aria-current="page">
+            <Gamepad2 size={17} /><span>Màn đấu</span>
           </button>
           <button type="button" onClick={() => setShowSkinModal(true)} aria-label="Nhân vật" title={currentSkinInfo.name}>
             <UserCheck size={17} /><span>Nhân vật</span>
           </button>
           <button type="button" onClick={() => setShowHelpModal(true)} aria-label="Hướng dẫn" title="Hướng dẫn">
             <HelpCircle size={17} /><span>Hướng dẫn</span>
+          </button>
+          <button type="button" onClick={() => setShowRecordsModal(true)} aria-label="Kỷ lục" title="Kỷ lục">
+            <Trophy size={17} /><span>Kỷ lục</span>
           </button>
         </nav>
         <div className="header-actions">
@@ -1381,6 +1409,7 @@ export default function App() {
               <Flag size={15} aria-hidden="true" />
               <span className="hud-level-number">Màn {String(currentLevelIdx + 1).padStart(2, '0')}</span>
               <span className="hud-level-name">{currentLevel.name}</span>
+              <button type="button" className="select-level-button" onClick={() => setShowWorldMapModal(true)} aria-label="Chọn màn" title="Chọn màn"><Map size={15} /></button>
             </div>
             <div className="hud-metrics">
               <span className="hud-metric metric-score" title="Điểm số"><Star size={16} /><span className="sr-only">Điểm</span><strong>{String(score).padStart(5, '0')}</strong></span>
@@ -1512,6 +1541,26 @@ export default function App() {
         </div>
       </main>
 
+      {showSwitcher && <GameSwitcherDialog target="poke" onClose={() => setShowSwitcher(false)} />}
+
+      {showRecordsModal && (
+        <div className="fixed inset-0 bg-slate-950/80 flex items-center justify-center p-4 z-50" onClick={() => setShowRecordsModal(false)}>
+          <section role="dialog" aria-modal="true" aria-label="Kỷ lục" className="mario-records" onClick={(event) => event.stopPropagation()}>
+            <div className="mario-records-heading"><h2><Trophy size={20} /> Kỷ lục</h2>
+              <button type="button" onClick={() => setShowRecordsModal(false)} aria-label="Đóng"><X size={19} /></button></div>
+            <p className="mario-records-sub">Thành tích cá nhân lưu trên thiết bị</p>
+            <div className="mario-records-best"><span>Điểm cao nhất</span><strong>{bestScore.toLocaleString('vi-VN')}</strong></div>
+            {records.length ? <ol className="mario-records-list">{records.map((record, index) => (
+              <li key={`${record.date}-${index}`}><span className="record-rank">#{index + 1}</span>
+                <div><strong>{record.score.toLocaleString('vi-VN')} điểm</strong>
+                  <small>Màn {String(record.level).padStart(2, '0')} · {record.won ? 'Qua màn' : 'Kết thúc'} · {record.coins} xu</small></div>
+                <time dateTime={record.date}>{new Date(record.date).toLocaleDateString('vi-VN')}</time></li>
+            ))}</ol> : <p className="mario-records-empty">Chưa có lượt chơi được ghi nhận. Hãy qua màn hoặc kết thúc một lượt để lưu thành tích.</p>}
+            <button type="button" className="mario-records-close" onClick={() => setShowRecordsModal(false)}>Về màn đấu</button>
+          </section>
+        </div>
+      )}
+
       {/* World Map / 6 Story Levels Modal */}
       {showWorldMapModal && (
         <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
@@ -1520,7 +1569,7 @@ export default function App() {
               <div className="flex items-center gap-2">
                 <Map className="w-4 h-4 text-amber-400" />
                 <h3 className="font-display text-base font-bold text-white">
-                  Bản Đồ Hành Trình — 6 Vùng Đất Phiêu Lưu
+                  Chọn màn đấu
                 </h3>
               </div>
               <button
