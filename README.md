@@ -35,4 +35,6 @@ Chạm Màn đấu hoặc Ván mới để xem trước và chọn màn. Chơi l
 
 Cửa sổ Tạm dừng có nút Tiếp tục và Ván mới. Đóng bảng chọn màn sẽ trở về trạng thái trước đó.
 
+Khi thua, cửa sổ Kết thúc ván hiển thị nguyên nhân, điểm, xu và số Goomba đã hạ. Chơi lại đặt lại màn hiện tại. Ván mới mở bộ chọn màn.
+
 Hình ảnh và tên nhân vật thuộc chủ sở hữu tương ứng. Kiểm tra quyền sử dụng trước khi phân phối công khai.

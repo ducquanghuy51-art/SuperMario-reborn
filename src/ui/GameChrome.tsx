@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ChevronDown, Clock, Map, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronDown, CircleX, Clock, Map, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 
 export interface GameNavItem<T extends string> { id: T; label: string; icon: ReactNode }
 
@@ -112,6 +112,23 @@ export function GamePauseDialog({ onResume, onNew, context }: { onResume: () => 
       <div className="gc-dialog-actions">
         <button type="button" className="gc-secondary" onClick={onNew}><Plus size={16} /> Ván mới</button>
         <button type="button" className="gc-primary" data-autofocus onClick={onResume}><Play size={16} /> Tiếp tục</button>
+      </div>
+    </div>
+  </GameDialog>;
+}
+
+export function GameResultDialog({ reason, stats, onRestart, onNew }: {
+  reason: string; stats: readonly { label: string; value: string | number }[]; onRestart: () => void; onNew: () => void;
+}) {
+  return <GameDialog title="Kết thúc ván" icon={<CircleX size={19} />} onClose={() => {}} cover dismissible={false}>
+    <div className="gc-result">
+      <p className="gc-result-reason">{reason}</p>
+      <dl className="gc-result-stats">{stats.map(({ label, value }) => <div key={label}>
+        <dt>{label}</dt><dd>{value}</dd>
+      </div>)}</dl>
+      <div className="gc-dialog-actions">
+        <button type="button" className="gc-secondary" onClick={onNew}><Plus size={16} /> Ván mới</button>
+        <button type="button" className="gc-primary" data-autofocus onClick={onRestart}><RotateCcw size={16} /> Chơi lại</button>
       </div>
     </div>
   </GameDialog>;

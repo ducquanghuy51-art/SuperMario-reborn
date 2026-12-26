@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { GameSwitcherDialog } from './GameSwitcher';
-import { GameTopbar, GameDialog, GameSessionActions, GamePlaybackControls, GameStatusBar, GameTimer, GamePauseDialog, GameGuide } from './ui/GameChrome';
+import { GameTopbar, GameDialog, GameSessionActions, GamePlaybackControls, GameStatusBar, GameTimer, GamePauseDialog, GameGuide, GameResultDialog } from './ui/GameChrome';
 import { useElapsedTime } from './game/useElapsedTime';
 import { MarioLevelPicker } from './game/MarioLevelPicker';
 import { addMarioRecord, readMarioRecords } from './game/marioRecords';
@@ -314,11 +314,12 @@ export default function App() {
       else if (showHelpModal) setShowHelpModal(false);
       else if (showSkinModal) setShowSkinModal(false);
       else if (showWorldMapModal) closeWorldMap();
+      else if (gameStatus === 'GAME_OVER' || gameStatus === 'YOU_WIN') return;
       else if (isPaused) setIsPaused(false);
       else setIsPaused(true);
     }).then((handle) => { if (removed) void handle.remove(); else cleanup = () => { void handle.remove(); }; });
     return () => { removed = true; cleanup?.(); };
-  }, [showHelpModal, showSkinModal, showWorldMapModal, showRecordsModal, showSwitcher, isPaused, closeWorldMap]);
+  }, [showHelpModal, showSkinModal, showWorldMapModal, showRecordsModal, showSwitcher, isPaused, closeWorldMap, gameStatus]);
 
   useEffect(() => {
     selectedSkinRef.current = selectedSkin;
@@ -1393,45 +1394,6 @@ export default function App() {
               className="w-full h-full block"
             />
 
-            {/* GAME OVER OVERLAY */}
-            {gameStatus === 'GAME_OVER' && !showWorldMapModal && (
-              <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-6 z-20">
-                <div className="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-xl p-6 text-center shadow-2xl">
-                  <div className="w-11 h-11 rounded-full bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto mb-3">
-                    <Skull className="w-5 h-5" />
-                  </div>
-                  <h2 className="font-display text-2xl font-bold text-white tracking-tight mb-1">
-                    Game Over
-                  </h2>
-                  <p className="text-sm text-slate-300 mb-5">
-                    {deathReason || 'Mario đã gặp nạn trên hành trình!'}
-                  </p>
-
-                  <div className="flex items-center justify-center gap-3 text-xs text-slate-400 mb-5 py-2.5 border-y border-slate-800">
-                    <span>
-                      Điểm: <strong className="font-mono text-amber-400">{score}</strong>
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      Xu: <strong className="font-mono text-yellow-300">{coins}</strong>
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      Goomba: <strong className="font-mono text-emerald-400">{defeatedGoombas}</strong>
-                    </span>
-                  </div>
-
-                  <button
-                    onClick={handleRestart}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Chơi lại</span>
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* YOU WIN OVERLAY */}
             {gameStatus === 'YOU_WIN' && !showWorldMapModal && (
               <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-6 z-20">
@@ -1500,7 +1462,12 @@ export default function App() {
 
       {showSwitcher && <GameSwitcherDialog target="poke" onClose={() => setShowSwitcher(false)} />}
 
-      {isPaused && !showWorldMapModal && !showHelpModal && !showSkinModal && !showRecordsModal && !showSwitcher &&
+      {gameStatus === 'GAME_OVER' && !showWorldMapModal && !showHelpModal && !showSkinModal && !showRecordsModal && !showSwitcher &&
+        <GameResultDialog reason={deathReason || 'Mario đã gặp nạn.'}
+          stats={[{ label: 'Điểm', value: score.toLocaleString('vi-VN') }, { label: 'Xu', value: coins }, { label: 'Goomba', value: defeatedGoombas }]}
+          onRestart={handleRestart} onNew={() => { setNewGameSelection(true); setShowWorldMapModal(true); }} />}
+
+      {isPaused && (gameStatus === 'PLAYING' || gameStatus === 'DYING') && !showWorldMapModal && !showHelpModal && !showSkinModal && !showRecordsModal && !showSwitcher &&
         <GamePauseDialog context={`Màn ${String(currentLevelIdx + 1).padStart(2, '0')} · ${currentLevel.name}`} onResume={() => setIsPaused(false)}
           onNew={() => { setNewGameSelection(true); setShowWorldMapModal(true); }} />}
 
