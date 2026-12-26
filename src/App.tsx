@@ -18,6 +18,9 @@ import {
   UserCheck,
   Check,
   Map,
+  Coins,
+  Star,
+  Flag,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import {
@@ -138,24 +141,26 @@ function TouchControl({ label, action, onChange, children }: {
   children: React.ReactNode;
 }) {
   const pointers = useRef(new Set<number>());
+  const [pressed, setPressed] = useState(false);
   const release = (id: number) => {
-    pointers.current.delete(id);
-    if (!pointers.current.size) onChange(action, false);
+    if (!pointers.current.delete(id)) return;
+    if (!pointers.current.size) { setPressed(false); onChange(action, false); }
   };
   useEffect(() => () => { onChange(action, false); }, [action, onChange]);
-  return <button type="button" className={'touch-control touch-' + action} aria-label={label}
+  return <button type="button" className={'touch-control touch-' + action} aria-label={label} data-pressed={pressed}
     onContextMenu={(event) => event.preventDefault()}
     onPointerDown={(event) => {
       event.preventDefault();
       pointers.current.add(event.pointerId);
+      setPressed(true);
       event.currentTarget.setPointerCapture(event.pointerId);
       onChange(action, true);
     }}
     onPointerUp={(event) => release(event.pointerId)}
     onPointerCancel={(event) => release(event.pointerId)}
     onLostPointerCapture={(event) => release(event.pointerId)}
-    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onChange(action, true); }}
-    onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') onChange(action, false); }}>
+    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { setPressed(true); onChange(action, true); } }}
+    onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') { setPressed(false); onChange(action, false); } }}>
     {children}
   </button>;
 }
@@ -1306,50 +1311,33 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      {/* Streamlined Top Bar — Strict 3-Zone Contract */}
-      <header className="game-header flex items-center justify-between gap-8 px-6 h-14 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
-        <a
-          href="#top"
-          onClick={(e) => {
-            e.preventDefault();
-            handleRestart();
-          }}
-          className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-        >
-          SuperMario Reborn
-        </a>
-
-        <nav className="flex items-center gap-7 text-sm font-medium">
-          <button
-            onClick={() => setShowWorldMapModal(true)}
-            className="py-4 text-amber-400 hover:text-amber-300 font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Hành trình ({LEVELS.length} vùng đất)
+      <header className="game-header">
+        <div className="game-brand" aria-label="SuperMario Reborn">
+          <span className="brand-mark" aria-hidden="true">M</span>
+          <span className="brand-name">SuperMario <small>Reborn</small></span>
+        </div>
+        <nav className="game-navigation" aria-label="Menu trò chơi">
+          <button type="button" onClick={() => setShowWorldMapModal(true)} aria-label="Chọn màn" title="Chọn màn">
+            <Map size={17} /><span>Chọn màn</span>
           </button>
-          <button
-            onClick={() => setShowSkinModal(true)}
-            className="py-4 text-slate-300 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Nhân vật
+          <button type="button" onClick={() => setShowSkinModal(true)} aria-label="Nhân vật" title={currentSkinInfo.name}>
+            <UserCheck size={17} /><span>Nhân vật</span>
           </button>
-          <button
-            onClick={() => setShowHelpModal(true)}
-            className="py-4 text-slate-400 hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Luật chơi
+          <button type="button" onClick={() => setShowHelpModal(true)} aria-label="Hướng dẫn" title="Hướng dẫn">
+            <HelpCircle size={17} /><span>Hướng dẫn</span>
           </button>
         </nav>
-
-        <div className="header-actions flex items-center shrink-0">
-          <button type="button" className="pause-button" onClick={() => setIsPaused((value) => !value)}
-            aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}>
-            {isPaused ? <Play size={17} /> : <Pause size={17} />}
+        <div className="header-actions">
+          <button type="button" onClick={handleToggleMute} aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            title={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}>
+            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </button>
-          <button
-            onClick={handleRestart}
-            className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-amber-400 rounded-md hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Chơi lại
+          <button type="button" onClick={() => setIsPaused((value) => !value)}
+            aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'} title={isPaused ? 'Tiếp tục' : 'Tạm dừng'}>
+            {isPaused ? <Play size={18} /> : <Pause size={18} />}
+          </button>
+          <button type="button" className="restart-action" onClick={handleRestart} aria-label="Chơi lại" title="Chơi lại">
+            <RotateCcw size={17} /><span>Chơi lại</span>
           </button>
         </div>
       </header>
@@ -1388,64 +1376,17 @@ export default function App() {
             })}
           </div>
 
-          {/* Sleek Unified Vietnamese HUD Bar */}
-          <div className="game-hud flex flex-wrap items-center justify-between gap-4 px-5 py-2.5 bg-slate-900 border-b border-slate-800/90 text-xs">
-            <div className="flex items-center gap-3 text-slate-400">
-              <span>
-                Điểm số{' '}
-                <strong className="font-mono font-bold text-sm text-amber-400 ml-1">
-                  {String(score).padStart(5, '0')}
-                </strong>
-              </span>
-              <span className="text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <span>
-                Tiền xu{' '}
-                <strong className="font-mono font-bold text-sm text-yellow-300 ml-1">
-                  {String(coins).padStart(2, '0')}
-                </strong>
-              </span>
-              <span className="text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <span className="best-score" title="Điểm cao nhất">Kỷ lục <strong>{bestScore}</strong></span>
-              <span className="text-slate-700 best-divider" aria-hidden="true">·</span>
-              <span>
-                Hạ Goomba{' '}
-                <strong className="font-mono font-bold text-sm text-emerald-400 ml-1">
-                  {defeatedGoombas}
-                </strong>
-              </span>
+          <div className="game-hud" aria-label="Thông tin màn chơi">
+            <div className="hud-level">
+              <Flag size={15} aria-hidden="true" />
+              <span className="hud-level-number">Màn {String(currentLevelIdx + 1).padStart(2, '0')}</span>
+              <span className="hud-level-name">{currentLevel.name}</span>
             </div>
-
-            <div className="hud-options flex items-center gap-3 text-slate-300">
-              <span className="hud-chapter text-slate-400">{currentLevel.chapterTitle}</span>
-              <span className="hud-chapter text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <button
-                onClick={() => setShowSkinModal(true)}
-                className="inline-flex items-center gap-1.5 text-amber-300 hover:text-amber-200 font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                title="Đổi phiên bản Mario"
-              >
-                <UserCheck className="w-3.5 h-3.5" />
-                <span>{currentSkinInfo.name}</span>
-              </button>
-              <span className="text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <button
-                onClick={handleToggleMute}
-                className="inline-flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {isMuted ? (
-                  <VolumeX className="w-3.5 h-3.5 text-rose-400" />
-                ) : (
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                )}
-                <span>{isMuted ? 'Bật tiếng' : 'Âm thanh'}</span>
-              </button>
+            <div className="hud-metrics">
+              <span className="hud-metric metric-score" title="Điểm số"><Star size={16} /><span className="sr-only">Điểm</span><strong>{String(score).padStart(5, '0')}</strong></span>
+              <span className="hud-metric metric-coins" title="Tiền xu"><Coins size={16} /><span className="sr-only">Xu</span><strong>{String(coins).padStart(2, '0')}</strong></span>
+              <span className="hud-metric metric-best" title="Kỷ lục"><Trophy size={16} /><span className="sr-only">Kỷ lục</span><strong>{bestScore}</strong></span>
+              <span className="hud-metric metric-goomba" title="Goomba đã hạ"><span className="goomba-dot" /><span className="sr-only">Goomba đã hạ</span><strong>{defeatedGoombas}</strong></span>
             </div>
           </div>
 
@@ -1562,10 +1503,10 @@ export default function App() {
             <div className="control-hint">Di chuyển <b>← →</b> · Nhảy <b>Space</b></div>
             <div className="touch-controls">
               <div className="direction-controls">
-                <TouchControl action="left" label="Đi sang trái" onChange={setVirtualKey}><ArrowLeft size={24} /></TouchControl>
-                <TouchControl action="right" label="Đi sang phải" onChange={setVirtualKey}><ArrowRight size={24} /></TouchControl>
+                <TouchControl action="left" label="Đi sang trái" onChange={setVirtualKey}><ArrowLeft size={25} strokeWidth={2.2} /></TouchControl>
+                <TouchControl action="right" label="Đi sang phải" onChange={setVirtualKey}><ArrowRight size={25} strokeWidth={2.2} /></TouchControl>
               </div>
-              <TouchControl action="jump" label="Nhảy" onChange={setVirtualKey}><ArrowUp size={22} /><span>Nhảy</span></TouchControl>
+              <TouchControl action="jump" label="Nhảy" onChange={setVirtualKey}><ArrowUp size={25} strokeWidth={2.3} /><span>Nhảy</span></TouchControl>
             </div>
           </div>
         </div>
