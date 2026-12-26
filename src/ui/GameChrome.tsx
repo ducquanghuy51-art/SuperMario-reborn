@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ChevronDown, Clock, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
+import { ChevronDown, Clock, Map, Pause, Play, Plus, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 
 export interface GameNavItem<T extends string> { id: T; label: string; icon: ReactNode }
 
@@ -70,8 +70,8 @@ export function GameStatusBar({ info, timer, controls }: { info: ReactNode; time
   </section>;
 }
 
-export function GameDialog({ title, icon, onClose, wide = false, children }: {
-  title: string; icon?: ReactNode; onClose: () => void; wide?: boolean; children: ReactNode;
+export function GameDialog({ title, icon, onClose, wide = false, cover = false, dismissible = true, children }: {
+  title: string; icon?: ReactNode; onClose: () => void; wide?: boolean; cover?: boolean; dismissible?: boolean; children: ReactNode;
 }) {
   const overlay = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -80,11 +80,13 @@ export function GameDialog({ title, icon, onClose, wide = false, children }: {
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const focusable = () => Array.from(card.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]') ?? []);
-    focusable()[0]?.focus();
+    const items = focusable();
+    (card.current?.querySelector<HTMLElement>('[data-autofocus]') ??
+      items.find((item) => item.getAttribute('aria-pressed') === 'true') ?? items[0])?.focus();
     const handleKey = (event: KeyboardEvent) => {
       const overlays = document.querySelectorAll('.gc-dialog-overlay');
       if (overlays[overlays.length - 1] !== overlay.current) return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeRef.current(); return; }
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (dismissible) closeRef.current(); return; }
       if (event.key !== 'Tab') return;
       const items = focusable();
       if (!items.length) return;
@@ -93,13 +95,53 @@ export function GameDialog({ title, icon, onClose, wide = false, children }: {
     };
     document.addEventListener('keydown', handleKey, true);
     return () => { document.removeEventListener('keydown', handleKey, true); if (previous?.isConnected) previous.focus(); };
-  }, []);
-  return <div ref={overlay} className="gc-dialog-overlay" onClick={onClose}>
+  }, [dismissible]);
+  return <div ref={overlay} className={`gc-dialog-overlay${cover ? ' gc-dialog-cover' : ''}`} onClick={dismissible ? onClose : undefined}>
     <section ref={card} className={`gc-dialog${wide ? ' gc-dialog-wide' : ''}`} role="dialog" aria-modal="true"
       aria-label={title} onClick={(event) => event.stopPropagation()}>
       <div className="gc-dialog-header"><h2>{icon && <span aria-hidden="true">{icon}</span>}{title}</h2>
-        <button type="button" className="gc-icon-button" onClick={onClose} aria-label="Đóng"><X size={18} /></button></div>
+        {dismissible && <button type="button" className="gc-icon-button" onClick={onClose} aria-label="Đóng"><X size={18} /></button>}</div>
       <div className="gc-dialog-body">{children}</div>
     </section>
   </div>;
+}
+
+export function GamePauseDialog({ onResume, onNew, context }: { onResume: () => void; onNew: () => void; context: string }) {
+  return <GameDialog title="Tạm dừng" icon={<Pause size={19} />} onClose={onResume} cover>
+    <div className="gc-pause-content"><strong>{context}</strong><p>Trò chơi và đồng hồ đang tạm dừng.</p>
+      <div className="gc-dialog-actions">
+        <button type="button" className="gc-secondary" onClick={onNew}><Plus size={16} /> Ván mới</button>
+        <button type="button" className="gc-primary" data-autofocus onClick={onResume}><Play size={16} /> Tiếp tục</button>
+      </div>
+    </div>
+  </GameDialog>;
+}
+
+export interface GameChoiceOption<T extends string | number> { value: T; label: string; completed?: boolean }
+
+export function GameChoiceDialog<T extends string | number>({ title, options, selected, onSelect, detail, onStart,
+  onClose, extra, footer, cover = false, dismissible = true }: {
+  title: string; options: readonly GameChoiceOption<T>[]; selected: T; onSelect: (value: T) => void;
+  detail: { category: string; title: string; description: string; rules?: string }; onStart: () => void; onClose: () => void;
+  extra?: ReactNode; footer?: ReactNode; cover?: boolean; dismissible?: boolean;
+}) {
+  return <GameDialog title={title} icon={<Map size={19} />} onClose={onClose} cover={cover} dismissible={dismissible}>
+    {extra}
+    <p className="gc-field-label">Chọn màn chơi</p>
+    <div className={`gc-level-grid${options.length === 6 ? ' gc-level-grid-six' : ''}`}>{options.map((option) => <button type="button" key={option.value}
+      aria-pressed={selected === option.value} onClick={() => onSelect(option.value)}>
+      {option.label}{option.completed && <span aria-label="Đã hoàn thành">✓</span>}
+    </button>)}</div>
+    <div className="gc-level-description"><span>{detail.category}</span><h3>{detail.title}</h3><p>{detail.description}</p>
+      {detail.rules && <div className="gc-level-rules"><strong>Quy luật</strong><p>{detail.rules}</p></div>}</div>
+    <div className="gc-dialog-actions">{footer}<button type="button" className="gc-primary" onClick={onStart}>
+      <Play size={16} /> Bắt đầu chơi</button></div>
+  </GameDialog>;
+}
+
+export function GameGuide({ children, onLevels }: { children: ReactNode; onLevels: () => void }) {
+  return <section className="gc-guide"><div className="gc-guide-content">{children}</div>
+    <div className="gc-dialog-actions"><button type="button" className="gc-primary" onClick={onLevels}>
+      <Map size={16} /> Xem màn chơi và quy luật</button></div>
+  </section>;
 }

@@ -23,7 +23,7 @@ Dùng phím mũi tên hoặc A/D để di chuyển, Space, W hoặc mũi tên l�
 
 ## Điều hướng và kỷ lục
 
-Thanh đầu gồm Màn đấu, Nhân vật, Hướng dẫn và Kỷ lục. Dùng biểu tượng bản đồ cạnh tên màn để chọn màn. Kỷ lục lưu tối đa 10 lượt điểm cao nhất khi qua màn hoặc thua, kèm màn, số xu và ngày. Điểm cao cũ vẫn được giữ khi cập nhật.
+Thanh đầu gồm Màn đấu, Nhân vật, Hướng dẫn và Kỷ lục. Chạm Màn đấu để chọn màn, hoặc Ván mới để bắt đầu một lượt mới. Trong Hướng dẫn, chọn **Xem màn chơi và quy luật** để xem địa hình và cách qua từng màn. Kỷ lục lưu tối đa 10 lượt điểm cao nhất khi qua màn hoặc thua, kèm màn, số xu và ngày. Điểm cao cũ vẫn được giữ khi cập nhật.
 
 Trên Android, chạm tên SuperMario Reborn ở góc đầu thanh để mở PokéConnect nếu đã cài. Hai trò chơi lưu thành tích riêng trên thiết bị. Khi chuyển ứng dụng, trò chơi đang chạy sẽ tạm dừng.
 
@@ -32,5 +32,7 @@ Trên Android, chạm tên SuperMario Reborn ở góc đầu thanh để mở Po
 `src/ui/GameChrome.tsx` và `src/ui/gameChrome.css` quy định thanh đầu, cửa sổ, màu sắc, kích thước nút và các hàng kỷ lục. PokéConnect dùng bản sao của hai file này để mỗi dự án vẫn build độc lập. Khi chỉnh giao diện chung, cập nhật cả hai dự án.
 
 Chạm Màn đấu hoặc Ván mới để xem trước và chọn màn. Chơi lại đặt lại màn hiện tại. Thanh trạng thái có thời gian đã chơi, âm thanh và tạm dừng. Đồng hồ dừng khi mở cửa sổ hoặc chuyển ứng dụng. Thanh xanh biểu thị giây trong phút hiện tại, không đặt giới hạn thời gian cho màn.
+
+Cửa sổ Tạm dừng có nút Tiếp tục và Ván mới. Đóng bảng chọn màn sẽ trở về trạng thái trước đó.
 
 Hình ảnh và tên nhân vật thuộc chủ sở hữu tương ứng. Kiểm tra quyền sử dụng trước khi phân phối công khai.

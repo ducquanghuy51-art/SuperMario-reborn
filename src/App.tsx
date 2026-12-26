@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { GameSwitcherDialog } from './GameSwitcher';
-import { GameTopbar, GameDialog, GameSessionActions, GamePlaybackControls, GameStatusBar, GameTimer } from './ui/GameChrome';
+import { GameTopbar, GameDialog, GameSessionActions, GamePlaybackControls, GameStatusBar, GameTimer, GamePauseDialog, GameGuide } from './ui/GameChrome';
 import { useElapsedTime } from './game/useElapsedTime';
 import { MarioLevelPicker } from './game/MarioLevelPicker';
 import { addMarioRecord, readMarioRecords } from './game/marioRecords';
@@ -247,6 +247,12 @@ export default function App() {
   const [showSkinModal, setShowSkinModal] = useState<boolean>(false);
   const [showWorldMapModal, setShowWorldMapModal] = useState<boolean>(false);
   const [newGameSelection, setNewGameSelection] = useState(false);
+  const returnToHelpRef = useRef(false);
+  const closeWorldMap = useCallback(() => {
+    setShowWorldMapModal(false);
+    if (returnToHelpRef.current) setShowHelpModal(true);
+    returnToHelpRef.current = false;
+  }, []);
   const [showRecordsModal, setShowRecordsModal] = useState(false);
   const [showSwitcher, setShowSwitcher] = useState(false);
   const [records, setRecords] = useState(() => readMarioRecords(readSetting<unknown>('mario-records-v1', [])));
@@ -307,12 +313,12 @@ export default function App() {
       else if (showRecordsModal) setShowRecordsModal(false);
       else if (showHelpModal) setShowHelpModal(false);
       else if (showSkinModal) setShowSkinModal(false);
-      else if (showWorldMapModal) setShowWorldMapModal(false);
+      else if (showWorldMapModal) closeWorldMap();
       else if (isPaused) setIsPaused(false);
       else setIsPaused(true);
     }).then((handle) => { if (removed) void handle.remove(); else cleanup = () => { void handle.remove(); }; });
     return () => { removed = true; cleanup?.(); };
-  }, [showHelpModal, showSkinModal, showWorldMapModal, showRecordsModal, showSwitcher, isPaused]);
+  }, [showHelpModal, showSkinModal, showWorldMapModal, showRecordsModal, showSwitcher, isPaused, closeWorldMap]);
 
   useEffect(() => {
     selectedSkinRef.current = selectedSkin;
@@ -1362,37 +1368,6 @@ export default function App() {
       {/* Main Game Workspace */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-3 max-w-[1120px] w-full mx-auto">
         <div className="game-shell w-full max-w-[896px] rounded-xl border border-slate-800/90 bg-slate-900/90 shadow-2xl overflow-hidden">
-          {/* Interactive 6-World Named Selector Grid — Zero Horizontal Scrollbar */}
-          <div className="level-strip grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 px-3 py-2 bg-slate-950/80 border-b border-slate-800/90">
-            {LEVELS.map((lvl, idx) => {
-              const isActive = currentLevelIdx === idx;
-              const isDone = completedLevelIds.includes(lvl.id);
-              return (
-                <button
-                  key={lvl.id}
-                  onClick={() => setCurrentLevelIdx(idx)}
-                  className={`px-2 py-1.5 rounded-lg text-[11px] font-medium transition-colors cursor-pointer flex items-center justify-center gap-1 truncate ${
-                    isActive
-                      ? 'bg-amber-400 text-slate-950 font-semibold shadow-xs'
-                      : 'bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-800/80'
-                  }`}
-                  title={`${idx + 1}. ${lvl.name} — ${lvl.subtitle}`}
-                >
-                  <span className="truncate">
-                    {idx + 1}. {lvl.shortName}
-                  </span>
-                  {isDone && (
-                    <Check
-                      className={`w-3 h-3 shrink-0 ${
-                        isActive ? 'text-slate-950' : 'text-emerald-400'
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
           <GameStatusBar info={<>
             <div className="hud-level">
               <Flag size={15} aria-hidden="true" />
@@ -1417,14 +1392,6 @@ export default function App() {
               height={CANVAS_HEIGHT}
               className="w-full h-full block"
             />
-
-            {isPaused && !showWorldMapModal && (
-              <div className="pause-overlay">
-                <div><h2>Đã tạm dừng</h2>
-                  <button type="button" onClick={() => setIsPaused(false)}><Play size={18} /> Tiếp tục</button>
-                </div>
-              </div>
-            )}
 
             {/* GAME OVER OVERLAY */}
             {gameStatus === 'GAME_OVER' && !showWorldMapModal && (
@@ -1533,6 +1500,10 @@ export default function App() {
 
       {showSwitcher && <GameSwitcherDialog target="poke" onClose={() => setShowSwitcher(false)} />}
 
+      {isPaused && !showWorldMapModal && !showHelpModal && !showSkinModal && !showRecordsModal && !showSwitcher &&
+        <GamePauseDialog context={`Màn ${String(currentLevelIdx + 1).padStart(2, '0')} · ${currentLevel.name}`} onResume={() => setIsPaused(false)}
+          onNew={() => { setNewGameSelection(true); setShowWorldMapModal(true); }} />}
+
       {showRecordsModal && <GameDialog title="Kỷ lục" icon={<Trophy size={19} />} onClose={() => setShowRecordsModal(false)}>
         <p className="gc-dialog-note">Thành tích cá nhân lưu trên thiết bị</p>
         <div className="gc-stat-highlight"><span>Điểm cao nhất</span><strong>{bestScore.toLocaleString('vi-VN')}</strong></div>
@@ -1546,7 +1517,8 @@ export default function App() {
       </GameDialog>}
 
       {showWorldMapModal && <MarioLevelPicker current={newGameSelection ? 0 : currentLevelIdx} newGame={newGameSelection} completed={completedLevelIds}
-        onClose={() => setShowWorldMapModal(false)} onStart={(index) => {
+        onClose={closeWorldMap} onStart={(index) => {
+          returnToHelpRef.current = false;
           setShowWorldMapModal(false);
           if (index === currentLevelIdx) handleRestart();
           else setCurrentLevelIdx(index);
@@ -1615,13 +1587,14 @@ export default function App() {
 
       {/* Help / Rules Modal */}
       {showHelpModal && <GameDialog title="Hướng dẫn" icon={<HelpCircle size={19} />} onClose={() => setShowHelpModal(false)} wide>
+          <GameGuide onLevels={() => { returnToHelpRef.current = true; setShowHelpModal(false); setNewGameSelection(false); setShowWorldMapModal(true); }}>
             <div className="gc-help-list">
               <p><strong>Di chuyển và nhảy</strong><span>Giữ nút trái hoặc phải để di chuyển. Chạm Nhảy để nhảy, giữ lâu hơn để nhảy cao. Trên bàn phím dùng ← → và Space.</span></p>
               <p><strong>Goomba</strong><span>Nhảy lên đầu Goomba để nhận 100 điểm. Chạm vào bên hông sẽ thua.</span></p>
               <p><strong>Khối dấu hỏi</strong><span>Húc từ dưới lên để lấy xu và nhận 50 điểm.</span></p>
               <p><strong>Về đích</strong><span>Chạm cán cờ hoặc khối vàng ở cuối màn.</span></p>
             </div>
-            <button type="button" onClick={() => setShowHelpModal(false)} className="gc-primary">Tiếp tục chơi</button>
+          </GameGuide>
       </GameDialog>}
     </div>
   );

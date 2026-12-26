@@ -103,6 +103,23 @@ body { font-family: var(--gc-font); }
 .gc-level-description span { color: var(--gc-accent); font-size: 11px; }
 .gc-level-description h3 { font-size: 15px; font-weight: 700; }
 .gc-level-description p { color: var(--gc-muted); font-size: 13px; line-height: 1.45; }
+.gc-dialog-cover { background: #0b1325; }
+.gc-dialog-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.gc-dialog .gc-dialog-actions .gc-primary { margin-top: 0; }
+.gc-pause-content p, .gc-guide-content > p { color: var(--gc-muted); font-size: 14px; line-height: 1.55; }
+.gc-pause-content > strong { display: block; color: var(--gc-text); font-size: 15px; margin-bottom: 4px; }
+.gc-field-label { margin: 8px 0; color: var(--gc-muted); font-size: 12px; font-weight: 650; }
+.gc-level-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.gc-level-grid-six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gc-level-rules { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--gc-border); }
+.gc-level-rules strong { color: var(--gc-text); font-size: 12px; }
+.gc-level-grid button { min-height: 42px; }
+.gc-level-grid button span { font-size: 11px; }
+.gc-guide-content .gc-help-list { margin-top: 6px; }
+.gc-difficulty-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
+.gc-difficulty-options button { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; min-height: 42px; padding: 4px; border: 1px solid var(--gc-border); border-radius: 9px; background: var(--gc-bg); color: var(--gc-text); font-size: 13px; font-weight: 650; cursor: pointer; }
+.gc-difficulty-options button small { font-size: 10px; font-weight: 500; }
+.gc-difficulty-options button[aria-pressed="true"] { background: var(--gc-accent-soft); border-color: var(--gc-accent); color: var(--gc-accent); }
 @media (max-width: 900px) {
   .game-topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 5px 10px; }
   .gc-nav { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
