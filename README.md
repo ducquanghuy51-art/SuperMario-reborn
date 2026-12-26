@@ -31,4 +31,6 @@ Trên Android, chạm tên SuperMario Reborn ở góc đầu thanh để mở Po
 
 `src/ui/GameChrome.tsx` và `src/ui/gameChrome.css` quy định thanh đầu, cửa sổ, màu sắc, kích thước nút và các hàng kỷ lục. PokéConnect dùng bản sao của hai file này để mỗi dự án vẫn build độc lập. Khi chỉnh giao diện chung, cập nhật cả hai dự án.
 
+Chạm Màn đấu hoặc Ván mới để xem trước và chọn màn. Chơi lại đặt lại màn hiện tại. Thanh trạng thái có thời gian đã chơi, âm thanh và tạm dừng. Đồng hồ dừng khi mở cửa sổ hoặc chuyển ứng dụng. Thanh xanh biểu thị giây trong phút hiện tại, không đặt giới hạn thời gian cho màn.
+
 Hình ảnh và tên nhân vật thuộc chủ sở hữu tương ứng. Kiểm tra quyền sử dụng trước khi phân phối công khai.

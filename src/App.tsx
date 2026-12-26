@@ -26,7 +26,9 @@ import {
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { GameSwitcherDialog } from './GameSwitcher';
-import { GameTopbar, GameDialog } from './ui/GameChrome';
+import { GameTopbar, GameDialog, GameSessionActions, GamePlaybackControls, GameStatusBar, GameTimer } from './ui/GameChrome';
+import { useElapsedTime } from './game/useElapsedTime';
+import { MarioLevelPicker } from './game/MarioLevelPicker';
 import { addMarioRecord, readMarioRecords } from './game/marioRecords';
 import {
   TILE_SIZE,
@@ -244,9 +246,12 @@ export default function App() {
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [showSkinModal, setShowSkinModal] = useState<boolean>(false);
   const [showWorldMapModal, setShowWorldMapModal] = useState<boolean>(false);
+  const [newGameSelection, setNewGameSelection] = useState(false);
   const [showRecordsModal, setShowRecordsModal] = useState(false);
   const [showSwitcher, setShowSwitcher] = useState(false);
   const [records, setRecords] = useState(() => readMarioRecords(readSetting<unknown>('mario-records-v1', [])));
+  const elapsed = useElapsedTime(gameStatus === 'PLAYING' && !isPaused && !showHelpModal &&
+    !showSkinModal && !showWorldMapModal && !showRecordsModal && !showSwitcher);
   const recordedStatus = useRef<GameStatus>('PLAYING');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -377,6 +382,7 @@ export default function App() {
   };
 
   const initLevel = useCallback((levelIndex: number, keepScore: boolean = false) => {
+    elapsed.reset();
     const level = LEVELS[levelIndex] || LEVELS[0];
     const pitSet = new Set<number>();
     level.pitCols.forEach(([start, end]) => {
@@ -527,7 +533,7 @@ export default function App() {
     setDeathReason('');
     setGameStatus('PLAYING');
     setIsPaused(false);
-  }, []);
+  }, [elapsed.reset]);
 
   useEffect(() => {
     const keepScore = keepScoreOnNextRef.current;
@@ -1346,17 +1352,12 @@ export default function App() {
           { id: 'records', label: 'Kỷ lục', icon: <Trophy size={16} /> },
         ]}
         onNavigate={(id) => {
-          if (id === 'skins') setShowSkinModal(true);
+          if (id === 'arena') { setNewGameSelection(false); setShowWorldMapModal(true); }
+          else if (id === 'skins') setShowSkinModal(true);
           else if (id === 'help') setShowHelpModal(true);
           else if (id === 'records') setShowRecordsModal(true);
         }}
-        actions={<>
-          <button type="button" className="gc-icon-button" onClick={handleToggleMute} aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'} title={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}>
-            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
-          <button type="button" className="gc-icon-button" onClick={() => setIsPaused((value) => !value)} aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'} title={isPaused ? 'Tiếp tục' : 'Tạm dừng'}>
-            {isPaused ? <Play size={18} /> : <Pause size={18} />}</button>
-          <button type="button" className="gc-primary" onClick={handleRestart} aria-label="Chơi lại" title="Chơi lại"><RotateCcw size={16} /><span className="gc-action-label">Chơi lại</span></button>
-        </>} />
+        actions={<GameSessionActions onNew={() => { setNewGameSelection(true); setShowWorldMapModal(true); }} onRestart={handleRestart} />} />
 
       {/* Main Game Workspace */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-3 max-w-[1120px] w-full mx-auto">
@@ -1392,12 +1393,11 @@ export default function App() {
             })}
           </div>
 
-          <div className="game-hud gc-statusbar" aria-label="Thông tin màn chơi">
+          <GameStatusBar info={<>
             <div className="hud-level">
               <Flag size={15} aria-hidden="true" />
               <span className="hud-level-number">Màn {String(currentLevelIdx + 1).padStart(2, '0')}</span>
               <span className="hud-level-name">{currentLevel.name}</span>
-              <button type="button" className="select-level-button" onClick={() => setShowWorldMapModal(true)} aria-label="Chọn màn" title="Chọn màn"><Map size={15} /></button>
             </div>
             <div className="hud-metrics">
               <span className="hud-metric metric-score" title="Điểm số"><Star size={16} /><span className="sr-only">Điểm</span><strong>{String(score).padStart(5, '0')}</strong></span>
@@ -1405,7 +1405,9 @@ export default function App() {
               <span className="hud-metric metric-best" title="Kỷ lục"><Trophy size={16} /><span className="sr-only">Kỷ lục</span><strong>{bestScore}</strong></span>
               <span className="hud-metric metric-goomba" title="Goomba đã hạ"><span className="goomba-dot" /><span className="sr-only">Goomba đã hạ</span><strong>{defeatedGoombas}</strong></span>
             </div>
-          </div>
+          </>} timer={<GameTimer value={elapsed.time} percent={(elapsed.seconds % 60) / 60 * 100} />}
+            controls={<GamePlaybackControls muted={isMuted} paused={isPaused} canPause={gameStatus === 'PLAYING'}
+              onMute={handleToggleMute} onPause={() => setIsPaused((value) => !value)} />} />
 
           {/* 2D Canvas Viewport */}
           <div className="game-viewport relative w-full aspect-[2/1] bg-[#0F172A] overflow-hidden select-none">
@@ -1416,7 +1418,7 @@ export default function App() {
               className="w-full h-full block"
             />
 
-            {isPaused && (
+            {isPaused && !showWorldMapModal && (
               <div className="pause-overlay">
                 <div><h2>Đã tạm dừng</h2>
                   <button type="button" onClick={() => setIsPaused(false)}><Play size={18} /> Tiếp tục</button>
@@ -1425,7 +1427,7 @@ export default function App() {
             )}
 
             {/* GAME OVER OVERLAY */}
-            {gameStatus === 'GAME_OVER' && (
+            {gameStatus === 'GAME_OVER' && !showWorldMapModal && (
               <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-6 z-20">
                 <div className="max-w-sm w-full bg-slate-900 border border-slate-800 rounded-xl p-6 text-center shadow-2xl">
                   <div className="w-11 h-11 rounded-full bg-rose-500/15 text-rose-400 flex items-center justify-center mx-auto mb-3">
@@ -1464,7 +1466,7 @@ export default function App() {
             )}
 
             {/* YOU WIN OVERLAY */}
-            {gameStatus === 'YOU_WIN' && (
+            {gameStatus === 'YOU_WIN' && !showWorldMapModal && (
               <div className="absolute inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-6 z-20">
                 <div className="max-w-sm w-full bg-slate-900 border border-amber-500/40 rounded-xl p-6 text-center shadow-2xl">
                   <div className="w-11 h-11 rounded-full bg-amber-400/15 text-amber-400 flex items-center justify-center mx-auto mb-3">
@@ -1543,58 +1545,12 @@ export default function App() {
         <button type="button" className="gc-primary" onClick={() => setShowRecordsModal(false)}>Về màn đấu</button>
       </GameDialog>}
 
-      {/* World Map / 6 Story Levels Modal */}
-      {showWorldMapModal && <GameDialog title="Chọn màn đấu" icon={<Map size={19} />} onClose={() => setShowWorldMapModal(false)} wide>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto pr-1">
-              {LEVELS.map((lvl, idx) => {
-                const isCurrent = currentLevelIdx === idx;
-                const isCompleted = completedLevelIds.includes(lvl.id);
-                return (
-                  <button
-                    key={lvl.id}
-                    onClick={() => {
-                      setCurrentLevelIdx(idx);
-                      setShowWorldMapModal(false);
-                    }}
-                    className={`flex flex-col justify-between p-4 rounded-xl border text-left transition-all cursor-pointer ${
-                      isCurrent
-                        ? 'bg-slate-800/90 border-amber-400 shadow-md'
-                        : 'bg-slate-950/60 border-slate-800 hover:border-slate-700 hover:bg-slate-800/40'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs text-slate-400 mb-1">
-                        <span>{lvl.chapterTitle}</span>
-                        <span>{lvl.difficultyLabel}</span>
-                      </div>
-                      <h4 className="font-display text-sm font-bold text-white mb-1.5 flex items-center gap-2">
-                        <span>{lvl.name}</span>
-                        {isCompleted && (
-                          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                        )}
-                      </h4>
-                      <p className="text-xs text-slate-300 leading-relaxed mb-3">
-                        {lvl.subtitle}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs">
-                      <span className="text-slate-400 font-mono">
-                        {lvl.goombas.length} Goomba · {lvl.pitCols.length} vực sâu
-                      </span>
-                      <span
-                        className={`font-semibold ${
-                          isCurrent ? 'text-amber-400' : 'text-slate-300'
-                        }`}
-                      >
-                        {isCurrent ? 'Đang chơi' : 'Khởi hành →'}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-      </GameDialog>}
+      {showWorldMapModal && <MarioLevelPicker current={newGameSelection ? 0 : currentLevelIdx} newGame={newGameSelection} completed={completedLevelIds}
+        onClose={() => setShowWorldMapModal(false)} onStart={(index) => {
+          setShowWorldMapModal(false);
+          if (index === currentLevelIdx) handleRestart();
+          else setCurrentLevelIdx(index);
+        }} />}
 
       {/* Character Skin Selection Modal */}
       {showSkinModal && <GameDialog title="Nhân vật" icon={<UserCheck size={19} />} onClose={() => setShowSkinModal(false)} wide>
