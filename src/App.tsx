@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { GameSwitcherDialog } from './GameSwitcher';
+import { GameTopbar, GameDialog } from './ui/GameChrome';
 import { addMarioRecord, readMarioRecords } from './game/marioRecords';
 import {
   TILE_SIZE,
@@ -1332,43 +1333,30 @@ export default function App() {
   }, [records]);
 
   const currentLevel = LEVELS[currentLevelIdx];
-  const currentSkinInfo = MARIO_SKINS.find((s) => s.id === selectedSkin) || MARIO_SKINS[0];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
-      <header className="game-header">
-        <button type="button" className="game-brand" onClick={() => setShowSwitcher(true)} aria-label="Trò chơi khác">
-          <span className="brand-mark" aria-hidden="true">M</span>
-          <span className="brand-name">SuperMario <small>Reborn</small></span><ChevronDown size={14} aria-hidden="true" />
-        </button>
-        <nav className="game-navigation" aria-label="Menu trò chơi">
-          <button type="button" aria-label="Màn đấu" title="Màn đấu" aria-current="page">
-            <Gamepad2 size={17} /><span>Màn đấu</span>
-          </button>
-          <button type="button" onClick={() => setShowSkinModal(true)} aria-label="Nhân vật" title={currentSkinInfo.name}>
-            <UserCheck size={17} /><span>Nhân vật</span>
-          </button>
-          <button type="button" onClick={() => setShowHelpModal(true)} aria-label="Hướng dẫn" title="Hướng dẫn">
-            <HelpCircle size={17} /><span>Hướng dẫn</span>
-          </button>
-          <button type="button" onClick={() => setShowRecordsModal(true)} aria-label="Kỷ lục" title="Kỷ lục">
-            <Trophy size={17} /><span>Kỷ lục</span>
-          </button>
-        </nav>
-        <div className="header-actions">
-          <button type="button" onClick={handleToggleMute} aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-            title={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}>
-            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-          </button>
-          <button type="button" onClick={() => setIsPaused((value) => !value)}
-            aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'} title={isPaused ? 'Tiếp tục' : 'Tạm dừng'}>
-            {isPaused ? <Play size={18} /> : <Pause size={18} />}
-          </button>
-          <button type="button" className="restart-action" onClick={handleRestart} aria-label="Chơi lại" title="Chơi lại">
-            <RotateCcw size={17} /><span>Chơi lại</span>
-          </button>
-        </div>
-      </header>
+    <div className="game-app min-h-screen flex flex-col">
+      <GameTopbar<'arena' | 'skins' | 'help' | 'records'> brand="SuperMario" subtitle="Reborn" mark="M" theme="mario"
+        onBrand={() => setShowSwitcher(true)}
+        active={showSkinModal ? 'skins' : showHelpModal ? 'help' : showRecordsModal ? 'records' : 'arena'}
+        items={[
+          { id: 'arena', label: 'Màn đấu', icon: <Gamepad2 size={16} /> },
+          { id: 'skins', label: 'Nhân vật', icon: <UserCheck size={16} /> },
+          { id: 'help', label: 'Hướng dẫn', icon: <HelpCircle size={16} /> },
+          { id: 'records', label: 'Kỷ lục', icon: <Trophy size={16} /> },
+        ]}
+        onNavigate={(id) => {
+          if (id === 'skins') setShowSkinModal(true);
+          else if (id === 'help') setShowHelpModal(true);
+          else if (id === 'records') setShowRecordsModal(true);
+        }}
+        actions={<>
+          <button type="button" className="gc-icon-button" onClick={handleToggleMute} aria-label={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'} title={isMuted ? 'Bật âm thanh' : 'Tắt âm thanh'}>
+            {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button>
+          <button type="button" className="gc-icon-button" onClick={() => setIsPaused((value) => !value)} aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'} title={isPaused ? 'Tiếp tục' : 'Tạm dừng'}>
+            {isPaused ? <Play size={18} /> : <Pause size={18} />}</button>
+          <button type="button" className="gc-primary" onClick={handleRestart} aria-label="Chơi lại" title="Chơi lại"><RotateCcw size={16} /><span className="gc-action-label">Chơi lại</span></button>
+        </>} />
 
       {/* Main Game Workspace */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-3 max-w-[1120px] w-full mx-auto">
@@ -1404,7 +1392,7 @@ export default function App() {
             })}
           </div>
 
-          <div className="game-hud" aria-label="Thông tin màn chơi">
+          <div className="game-hud gc-statusbar" aria-label="Thông tin màn chơi">
             <div className="hud-level">
               <Flag size={15} aria-hidden="true" />
               <span className="hud-level-number">Màn {String(currentLevelIdx + 1).padStart(2, '0')}</span>
@@ -1543,44 +1531,20 @@ export default function App() {
 
       {showSwitcher && <GameSwitcherDialog target="poke" onClose={() => setShowSwitcher(false)} />}
 
-      {showRecordsModal && (
-        <div className="fixed inset-0 bg-slate-950/80 flex items-center justify-center p-4 z-50" onClick={() => setShowRecordsModal(false)}>
-          <section role="dialog" aria-modal="true" aria-label="Kỷ lục" className="mario-records" onClick={(event) => event.stopPropagation()}>
-            <div className="mario-records-heading"><h2><Trophy size={20} /> Kỷ lục</h2>
-              <button type="button" onClick={() => setShowRecordsModal(false)} aria-label="Đóng"><X size={19} /></button></div>
-            <p className="mario-records-sub">Thành tích cá nhân lưu trên thiết bị</p>
-            <div className="mario-records-best"><span>Điểm cao nhất</span><strong>{bestScore.toLocaleString('vi-VN')}</strong></div>
-            {records.length ? <ol className="mario-records-list">{records.map((record, index) => (
-              <li key={`${record.date}-${index}`}><span className="record-rank">#{index + 1}</span>
-                <div><strong>{record.score.toLocaleString('vi-VN')} điểm</strong>
-                  <small>Màn {String(record.level).padStart(2, '0')} · {record.won ? 'Qua màn' : 'Kết thúc'} · {record.coins} xu</small></div>
-                <time dateTime={record.date}>{new Date(record.date).toLocaleDateString('vi-VN')}</time></li>
-            ))}</ol> : <p className="mario-records-empty">Chưa có lượt chơi được ghi nhận. Hãy qua màn hoặc kết thúc một lượt để lưu thành tích.</p>}
-            <button type="button" className="mario-records-close" onClick={() => setShowRecordsModal(false)}>Về màn đấu</button>
-          </section>
-        </div>
-      )}
+      {showRecordsModal && <GameDialog title="Kỷ lục" icon={<Trophy size={19} />} onClose={() => setShowRecordsModal(false)}>
+        <p className="gc-dialog-note">Thành tích cá nhân lưu trên thiết bị</p>
+        <div className="gc-stat-highlight"><span>Điểm cao nhất</span><strong>{bestScore.toLocaleString('vi-VN')}</strong></div>
+        {records.length ? <ol className="gc-record-list">{records.map((record, index) => (
+          <li key={record.date + '-' + index}><span className="gc-record-rank">#{index + 1}</span>
+            <div><strong>{record.score.toLocaleString('vi-VN')} điểm</strong>
+              <small>Màn {String(record.level).padStart(2, '0')} · {record.won ? 'Qua màn' : 'Kết thúc'} · {record.coins} xu</small></div>
+            <time dateTime={record.date}>{new Date(record.date).toLocaleDateString('vi-VN')}</time></li>
+        ))}</ol> : <p className="gc-dialog-note">Chưa có lượt chơi được ghi nhận. Hãy qua màn hoặc kết thúc một lượt để lưu thành tích.</p>}
+        <button type="button" className="gc-primary" onClick={() => setShowRecordsModal(false)}>Về màn đấu</button>
+      </GameDialog>}
 
       {/* World Map / 6 Story Levels Modal */}
-      {showWorldMapModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="max-w-2xl w-full bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <Map className="w-4 h-4 text-amber-400" />
-                <h3 className="font-display text-base font-bold text-white">
-                  Chọn màn đấu
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowWorldMapModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
-                aria-label="Đóng"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
+      {showWorldMapModal && <GameDialog title="Chọn màn đấu" icon={<Map size={19} />} onClose={() => setShowWorldMapModal(false)} wide>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto pr-1">
               {LEVELS.map((lvl, idx) => {
                 const isCurrent = currentLevelIdx === idx;
@@ -1630,30 +1594,10 @@ export default function App() {
                 );
               })}
             </div>
-          </div>
-        </div>
-      )}
+      </GameDialog>}
 
       {/* Character Skin Selection Modal */}
-      {showSkinModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="max-w-xl w-full bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-amber-400" />
-                <h3 className="font-display text-base font-bold text-white">
-                  Chọn Phiên Bản Nhân Vật Mario
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowSkinModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
-                aria-label="Đóng"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
+      {showSkinModal && <GameDialog title="Nhân vật" icon={<UserCheck size={19} />} onClose={() => setShowSkinModal(false)} wide>
             <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
               {MARIO_SKINS.map((skin) => {
                 const isSelected = selectedSkin === skin.id;
@@ -1706,65 +1650,23 @@ export default function App() {
             <div className="mt-5 flex justify-end">
               <button
                 onClick={() => setShowSkinModal(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="gc-primary"
               >
                 Vào chơi ngay
               </button>
             </div>
-          </div>
-        </div>
-      )}
+      </GameDialog>}
 
       {/* Help / Rules Modal */}
-      {showHelpModal && (
-        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl">
-            <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <HelpCircle className="w-4 h-4 text-amber-400" />
-                <h3 className="font-display text-base font-bold text-white">
-                  Luật chơi & Điều khiển
-                </h3>
-              </div>
-              <button
-                onClick={() => setShowHelpModal(false)}
-                className="p-1 text-slate-400 hover:text-white rounded-md transition-colors cursor-pointer"
-                aria-label="Đóng"
-              >
-                <X className="w-4 h-4" />
-              </button>
+      {showHelpModal && <GameDialog title="Hướng dẫn" icon={<HelpCircle size={19} />} onClose={() => setShowHelpModal(false)} wide>
+            <div className="gc-help-list">
+              <p><strong>Di chuyển và nhảy</strong><span>Giữ nút trái hoặc phải để di chuyển. Chạm Nhảy để nhảy, giữ lâu hơn để nhảy cao. Trên bàn phím dùng ← → và Space.</span></p>
+              <p><strong>Goomba</strong><span>Nhảy lên đầu Goomba để nhận 100 điểm. Chạm vào bên hông sẽ thua.</span></p>
+              <p><strong>Khối dấu hỏi</strong><span>Húc từ dưới lên để lấy xu và nhận 50 điểm.</span></p>
+              <p><strong>Về đích</strong><span>Chạm cán cờ hoặc khối vàng ở cuối màn.</span></p>
             </div>
-
-            <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
-              <p>
-                <strong className="text-white">1. Di chuyển & Lực nhảy linh hoạt:</strong> Dùng phím mũi tên{' '}
-                <code className="text-amber-300 font-mono">←</code>{' '}
-                <code className="text-amber-300 font-mono">→</code> để di chuyển. Nhấn nhẹ{' '}
-                <code className="text-amber-300 font-mono">Space</code> để nhảy thấp hoặc giữ{' '}
-                <code className="text-amber-300 font-mono">Space</code> để nhảy cao vượt qua ống nước và vực sâu.
-              </p>
-              <p>
-                <strong className="text-white">2. Tiêu diệt Goomba:</strong> Chạm vào hông Goomba sẽ khiến Mario thua cuộc. Hãy nhảy lên và rơi từ trên xuống trúng đỉnh đầu Goomba để tiêu diệt nó (<strong className="text-emerald-400">+100 điểm</strong>).
-              </p>
-              <p>
-                <strong className="text-white">3. Khối dấu hỏi (?):</strong> Nhảy húc từ dưới lên vào các khối <strong className="text-amber-400">?</strong> để thu thập tiền xu (<strong className="text-yellow-300">+50 điểm</strong>).
-              </p>
-              <p>
-                <strong className="text-white">4. Về đích:</strong> Chạm vào <strong className="text-amber-400">Cán cờ</strong> hoặc <strong className="text-amber-400">Khối vàng (★)</strong> ở cuối bản đồ để giành chiến thắng.
-              </p>
-            </div>
-
-            <div className="mt-5 flex justify-end">
-              <button
-                onClick={() => setShowHelpModal(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Tiếp tục chơi
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            <button type="button" onClick={() => setShowHelpModal(false)} className="gc-primary">Tiếp tục chơi</button>
+      </GameDialog>}
     </div>
   );
 }

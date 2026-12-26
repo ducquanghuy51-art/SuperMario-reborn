@@ -1,0 +1,102 @@
+:root {
+  --gc-font: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --gc-bg: #0d1728;
+  --gc-surface: #172438;
+  --gc-raised: #203047;
+  --gc-border: #304158;
+  --gc-text: #f1f5f9;
+  --gc-muted: #a5b4c8;
+  --gc-accent: #fbbf24;
+  --gc-accent-soft: #fbbf2417;
+  --gc-radius: 14px;
+  --gc-control: 44px;
+}
+body { font-family: var(--gc-font); }
+:root { --font-display: var(--gc-font); }
+.game-app { background: var(--gc-bg); color: var(--gc-text); }
+.game-topbar, .gc-brand, .gc-nav, .gc-nav button, .gc-actions, .gc-icon-button, .gc-primary, .gc-dialog-header, .gc-dialog-header h2 {
+  display: flex; align-items: center;
+}
+.game-topbar {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px;
+  min-height: 56px; padding: 5px 16px; background: #111c2e; border-bottom: 1px solid var(--gc-border);
+}
+.gc-brand { gap: 8px; justify-self: start; color: var(--gc-muted); cursor: pointer; min-width: 0; white-space: nowrap; }
+.gc-mark { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; }
+.gc-mark-mario { background: linear-gradient(145deg, #ef4444, #a91e28); color: #fff7ed; border: 1px solid #fb7185; font-size: 17px; font-weight: 900; }
+.gc-mark-poke { background: var(--gc-accent); color: #172033; }
+.gc-brand-name { color: var(--gc-text); font-size: 17px; font-weight: 750; letter-spacing: -.04em; }
+.gc-brand-name small { margin-left: 4px; color: var(--gc-muted); font-size: 11px; letter-spacing: 0; font-weight: 600; }
+.gc-nav, .gc-actions { gap: 4px; }
+.gc-actions { justify-content: flex-end; }
+.gc-nav button, .gc-icon-button, .gc-primary {
+  justify-content: center; gap: 6px; min-height: var(--gc-control); border: 1px solid transparent;
+  border-radius: 9px; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.gc-nav button { padding: 0 10px; color: var(--gc-muted); }
+.gc-nav-icon, .gc-dialog-header h2 span { display: inline-flex; }
+.gc-nav button[aria-current="page"] { background: var(--gc-accent-soft); border-color: #fbbf2440; color: #fde68a; }
+.gc-icon-button { min-width: var(--gc-control); padding: 0 8px; color: var(--gc-muted); }
+.gc-primary { padding: 0 13px; background: var(--gc-accent); color: #172033; }
+.gc-nav button:hover, .gc-icon-button:hover, .gc-brand:hover { color: var(--gc-text); background: var(--gc-raised); }
+.gc-primary:hover { background: #fcd34d; }
+.game-topbar button:focus-visible, .gc-dialog button:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
+.gc-dialog-overlay {
+  position: fixed; inset: 0; z-index: 70; display: grid; place-items: center;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: #020617b8;
+}
+.gc-dialog {
+  display: flex; flex-direction: column; width: min(480px, 100%); max-height: 90dvh;
+  border: 1px solid var(--gc-border); border-radius: var(--gc-radius); background: var(--gc-surface);
+  color: var(--gc-text); box-shadow: 0 16px 40px #0005; overflow: hidden;
+}
+.gc-dialog-wide { width: min(620px, 100%); }
+.gc-dialog-header { justify-content: space-between; gap: 8px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--gc-border); }
+.gc-dialog-header h2 { gap: 8px; font-size: 18px; font-weight: 700; }
+.gc-dialog-header h2 span { color: var(--gc-accent); }
+.gc-dialog-body { padding: 16px 18px 18px; overflow-y: auto; min-height: 0; }
+.gc-dialog .gc-primary { margin-top: 12px; }
+.gc-dialog h2, .gc-dialog h3 { font-family: var(--gc-font); }
+.gc-dialog-note { margin: 0 0 10px; color: var(--gc-muted); font-size: 13px; line-height: 1.5; }
+.gc-dialog-error { margin-top: 10px; color: #fbbf24; font-size: 13px; }
+.gc-dialog .info-panel { width: 100%; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.gc-dialog .gc-prose { color: var(--gc-muted); font-size: 14px; line-height: 1.55; }
+.gc-help-list p { padding: 8px 0; border-bottom: 1px solid var(--gc-border); }
+.gc-help-list strong, .gc-help-list span { display: block; }
+.gc-help-list strong { font-size: 13px; color: var(--gc-text); }
+.gc-help-list span { font-size: 13px; color: var(--gc-muted); line-height: 1.5; }
+.gc-statusbar { min-height: 44px; padding: 6px 12px; background: var(--gc-surface); border-color: var(--gc-border); }
+.gc-statusbar .hud-metric strong, .gc-statusbar .status-stat strong, .gc-statusbar .status-level strong {
+  font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.gc-stat-highlight { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--gc-accent-soft); color: #fde68a; }
+.gc-stat-highlight strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.gc-dialog .gc-record-list { margin-top: 8px; }
+.gc-record-list li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--gc-border); }
+.gc-record-list li > div { flex: 1; min-width: 0; }
+.gc-record-list small, .gc-record-list time { color: var(--gc-muted); font-size: 11px; }
+.gc-record-list small { display: block; }
+.gc-record-rank { min-width: 28px; color: var(--gc-accent); font-weight: 700; }
+@media (max-width: 900px) {
+  .game-topbar { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 5px 10px; }
+  .gc-nav { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
+  .gc-actions { grid-column: 2; grid-row: 1; }
+  .gc-nav button { flex: 1; padding: 0 6px; }
+}
+@media (max-width: 480px) {
+  .gc-nav-icon { display: none; }
+  .gc-brand-name { font-size: 15px; }
+  .gc-brand-name small { display: none; }
+  .gc-dialog-body { padding: 12px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 540px) {
+  :root { --gc-control: 36px; }
+  .game-topbar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); min-height: 42px; padding: 3px 10px; gap: 5px; }
+  .gc-nav { grid-column: auto; grid-row: auto; }
+  .gc-actions { grid-column: auto; grid-row: auto; }
+  .gc-nav button { flex: none; padding: 0 6px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 900px) and (min-width: 540px) {
+  .gc-nav-label, .gc-primary .gc-action-label, .gc-brand-name small { display: none; }
+}

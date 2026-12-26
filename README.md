@@ -27,4 +27,8 @@ Thanh đầu gồm Màn đấu, Nhân vật, Hướng dẫn và Kỷ lục. Dùn
 
 Trên Android, chạm tên SuperMario Reborn ở góc đầu thanh để mở PokéConnect nếu đã cài. Hai trò chơi lưu thành tích riêng trên thiết bị. Khi chuyển ứng dụng, trò chơi đang chạy sẽ tạm dừng.
 
+## Giao diện dùng chung
+
+`src/ui/GameChrome.tsx` và `src/ui/gameChrome.css` quy định thanh đầu, cửa sổ, màu sắc, kích thước nút và các hàng kỷ lục. PokéConnect dùng bản sao của hai file này để mỗi dự án vẫn build độc lập. Khi chỉnh giao diện chung, cập nhật cả hai dự án.
+
 Hình ảnh và tên nhân vật thuộc chủ sở hữu tương ứng. Kiểm tra quyền sử dụng trước khi phân phối công khai.

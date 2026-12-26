@@ -27,10 +27,10 @@
 
 /* Game chrome stays quiet so the canvas has visual priority. */
 :root {
-  --chrome-bg: #101827;
-  --chrome-line: #2b374a;
-  --chrome-muted: #a5b4c8;
-  --chrome-accent: #fbbf24;
+  --chrome-bg: var(--gc-bg);
+  --chrome-line: var(--gc-border);
+  --chrome-muted: var(--gc-muted);
+  --chrome-accent: var(--gc-accent);
 }
 #root {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -215,7 +215,7 @@ button.game-brand { justify-self: start; cursor: pointer; color: #a5b4c8; }
     justify-content: center;
   }
   .game-shell {
-    max-width: min(100%, calc((100dvh - 265px) * 2));
+    max-width: min(100%, calc((100dvh - 285px) * 2));
     overflow: visible;
   }
   .game-viewport { overflow: hidden; border-radius: 0 0 12px 12px; }
