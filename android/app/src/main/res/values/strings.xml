@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SuperMario Reborn</string>
+    <string name="title_activity_main">SuperMario Reborn</string>
+    <string name="package_name">com.ducquanghuy51.supermarioreborn</string>
+    <string name="custom_url_scheme">com.ducquanghuy51.supermarioreborn</string>
+</resources>

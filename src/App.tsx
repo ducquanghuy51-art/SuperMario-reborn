@@ -1,4 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as NativeApp } from '@capacitor/app';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import {
   Volume2,
   VolumeX,
@@ -11,6 +14,7 @@ import {
   HelpCircle,
   X,
   Play,
+  Pause,
   UserCheck,
   Check,
   Map,
@@ -120,6 +124,42 @@ const GOOMBA_SPEED = 1.35;
 const COYOTE_FRAMES = 6;
 const JUMP_BUFFER_FRAMES = 6;
 
+function readSetting<T>(key: string, fallback: T): T {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value) as T;
+  } catch { return fallback; }
+}
+
+function TouchControl({ label, action, onChange, children }: {
+  label: string;
+  action: 'left' | 'right' | 'jump';
+  onChange: (key: 'left' | 'right' | 'jump', pressed: boolean) => void;
+  children: React.ReactNode;
+}) {
+  const pointers = useRef(new Set<number>());
+  const release = (id: number) => {
+    pointers.current.delete(id);
+    if (!pointers.current.size) onChange(action, false);
+  };
+  useEffect(() => () => { onChange(action, false); }, [action, onChange]);
+  return <button type="button" className={'touch-control touch-' + action} aria-label={label}
+    onContextMenu={(event) => event.preventDefault()}
+    onPointerDown={(event) => {
+      event.preventDefault();
+      pointers.current.add(event.pointerId);
+      event.currentTarget.setPointerCapture(event.pointerId);
+      onChange(action, true);
+    }}
+    onPointerUp={(event) => release(event.pointerId)}
+    onPointerCancel={(event) => release(event.pointerId)}
+    onLostPointerCapture={(event) => release(event.pointerId)}
+    onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onChange(action, true); }}
+    onKeyUp={(event) => { if (event.key === 'Enter' || event.key === ' ') onChange(action, false); }}>
+    {children}
+  </button>;
+}
+
 function SkinPreviewCanvas({ skinId, isSelected }: { skinId: MarioSkinId; isSelected: boolean }) {
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -169,21 +209,89 @@ function SkinPreviewCanvas({ skinId, isSelected }: { skinId: MarioSkinId; isSele
 }
 
 export default function App() {
-  const [currentLevelIdx, setCurrentLevelIdx] = useState<number>(0);
-  const [completedLevelIds, setCompletedLevelIds] = useState<number[]>([]);
-  const [selectedSkin, setSelectedSkin] = useState<MarioSkinId>('classic');
+  const [currentLevelIdx, setCurrentLevelIdx] = useState<number>(() => {
+    const saved = readSetting('mario-level', 0);
+    return Number.isInteger(saved) && saved >= 0 && saved < LEVELS.length ? saved : 0;
+  });
+  const [completedLevelIds, setCompletedLevelIds] = useState<number[]>(() => {
+    const saved = readSetting<number[]>('mario-completed', []);
+    return Array.isArray(saved) ? saved.filter((id) => LEVELS.some((level) => level.id === id)) : [];
+  });
+  const [selectedSkin, setSelectedSkin] = useState<MarioSkinId>(() => {
+    const saved = readSetting<MarioSkinId>('mario-skin', 'classic');
+    return MARIO_SKINS.some((skin) => skin.id === saved) ? saved : 'classic';
+  });
   const [gameStatus, setGameStatus] = useState<GameStatus>('PLAYING');
   const [deathReason, setDeathReason] = useState<string>('');
   const [score, setScore] = useState<number>(0);
   const [coins, setCoins] = useState<number>(0);
   const [defeatedGoombas, setDefeatedGoombas] = useState<number>(0);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [isMuted, setIsMuted] = useState<boolean>(() => soundEngine.isMuted());
+  const [isPaused, setIsPaused] = useState(false);
+  const [bestScore, setBestScore] = useState<number>(() => readSetting('mario-best', 0));
+  const pausedRef = useRef(false);
+  const keepScoreOnNextRef = useRef(false);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [showSkinModal, setShowSkinModal] = useState<boolean>(false);
   const [showWorldMapModal, setShowWorldMapModal] = useState<boolean>(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const selectedSkinRef = useRef<MarioSkinId>(selectedSkin);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mario-level', JSON.stringify(currentLevelIdx));
+      localStorage.setItem('mario-completed', JSON.stringify(completedLevelIds));
+      localStorage.setItem('mario-skin', JSON.stringify(selectedSkin));
+      localStorage.setItem('mario-best', JSON.stringify(bestScore));
+    } catch { /* Storage unavailable */ }
+  }, [currentLevelIdx, completedLevelIds, selectedSkin, bestScore]);
+
+  useEffect(() => {
+    pausedRef.current = isPaused || showHelpModal || showSkinModal || showWorldMapModal;
+    if (pausedRef.current && engineRef.current) {
+      engineRef.current.keys = { left: false, right: false, jump: false };
+      soundEngine.suspend();
+    }
+  }, [isPaused, showHelpModal, showSkinModal, showWorldMapModal]);
+
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() && (gameStatus === 'YOU_WIN' || gameStatus === 'GAME_OVER')) {
+      void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => {});
+    }
+  }, [gameStatus]);
+
+  useEffect(() => {
+    const pause = () => {
+      pausedRef.current = true;
+      setIsPaused(true);
+      if (engineRef.current) engineRef.current.keys = { left: false, right: false, jump: false };
+      soundEngine.suspend();
+    };
+    const visibility = () => { if (document.hidden) pause(); };
+    document.addEventListener('visibilitychange', visibility);
+    let removed = false;
+    const cleanups: (() => void)[] = [];
+    if (Capacitor.isNativePlatform()) {
+      void NativeApp.addListener('appStateChange', ({ isActive }) => { if (!isActive) pause(); })
+        .then((handle) => { if (removed) void handle.remove(); else cleanups.push(() => { void handle.remove(); }); });
+    }
+    return () => { removed = true; document.removeEventListener('visibilitychange', visibility); cleanups.forEach((fn) => fn()); };
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let removed = false;
+    let cleanup: (() => void) | undefined;
+    void NativeApp.addListener('backButton', () => {
+      if (showHelpModal) setShowHelpModal(false);
+      else if (showSkinModal) setShowSkinModal(false);
+      else if (showWorldMapModal) setShowWorldMapModal(false);
+      else if (isPaused) setIsPaused(false);
+      else setIsPaused(true);
+    }).then((handle) => { if (removed) void handle.remove(); else cleanup = () => { void handle.remove(); }; });
+    return () => { removed = true; cleanup?.(); };
+  }, [showHelpModal, showSkinModal, showWorldMapModal, isPaused]);
 
   useEffect(() => {
     selectedSkinRef.current = selectedSkin;
@@ -402,16 +510,19 @@ export default function App() {
     setDefeatedGoombas(prevDefeated);
     setDeathReason('');
     setGameStatus('PLAYING');
+    setIsPaused(false);
   }, []);
 
   useEffect(() => {
-    initLevel(currentLevelIdx, false);
+    const keepScore = keepScoreOnNextRef.current;
+    keepScoreOnNextRef.current = false;
+    initLevel(currentLevelIdx, keepScore);
   }, [currentLevelIdx, initLevel]);
 
   // Keyboard listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!engineRef.current) return;
+      if (!engineRef.current || pausedRef.current) return;
       const state = engineRef.current;
 
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
@@ -1126,9 +1237,29 @@ export default function App() {
       }
     };
 
-    const tick = () => {
-      updatePhysics();
-      renderScene();
+    let lastTime: number | null = null;
+    let accumulator = 0;
+    let wasPaused = false;
+    const step = 1000 / 60;
+    const tick = (time: number) => {
+      if (pausedRef.current) {
+        lastTime = null;
+        accumulator = 0;
+        if (!wasPaused) renderScene();
+        wasPaused = true;
+      } else {
+        if (lastTime !== null) accumulator += Math.min(50, time - lastTime);
+        const firstFrame = lastTime === null;
+        lastTime = time;
+        let updated = false;
+        while (accumulator >= step) {
+          updatePhysics();
+          accumulator -= step;
+          updated = true;
+        }
+        if (updated || firstFrame) renderScene();
+        wasPaused = false;
+      }
       animationFrameId = requestAnimationFrame(tick);
     };
 
@@ -1148,13 +1279,14 @@ export default function App() {
 
   const handleNextLevel = () => {
     const nextIdx = (currentLevelIdx + 1) % LEVELS.length;
+    keepScoreOnNextRef.current = true;
     setCurrentLevelIdx(nextIdx);
-    initLevel(nextIdx, true);
   };
 
-  const setVirtualKey = (key: 'left' | 'right' | 'jump', pressed: boolean) => {
-    if (!engineRef.current) return;
+  const setVirtualKey = useCallback((key: 'left' | 'right' | 'jump', pressed: boolean) => {
+    if (!engineRef.current || (pressed && pausedRef.current)) return;
     const state = engineRef.current;
+    if (pressed && Capacitor.isNativePlatform()) void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
     if (key === 'jump') {
       if (pressed && !state.keys.jump) {
         state.player.jumpBufferTimer = JUMP_BUFFER_FRAMES;
@@ -1163,7 +1295,11 @@ export default function App() {
       }
     }
     state.keys[key] = pressed;
-  };
+  }, []);
+
+  useEffect(() => {
+    if (score > bestScore) setBestScore(score);
+  }, [score, bestScore]);
 
   const currentLevel = LEVELS[currentLevelIdx];
   const currentSkinInfo = MARIO_SKINS.find((s) => s.id === selectedSkin) || MARIO_SKINS[0];
@@ -1171,7 +1307,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
       {/* Streamlined Top Bar — Strict 3-Zone Contract */}
-      <header className="flex items-center justify-between gap-8 px-6 h-14 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+      <header className="game-header flex items-center justify-between gap-8 px-6 h-14 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
         <a
           href="#top"
           onClick={(e) => {
@@ -1180,7 +1316,7 @@ export default function App() {
           }}
           className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
         >
-          Super Mario 2D
+          SuperMario Reborn
         </a>
 
         <nav className="flex items-center gap-7 text-sm font-medium">
@@ -1204,7 +1340,11 @@ export default function App() {
           </button>
         </nav>
 
-        <div className="flex items-center shrink-0">
+        <div className="header-actions flex items-center shrink-0">
+          <button type="button" className="pause-button" onClick={() => setIsPaused((value) => !value)}
+            aria-label={isPaused ? 'Tiếp tục' : 'Tạm dừng'}>
+            {isPaused ? <Play size={17} /> : <Pause size={17} />}
+          </button>
           <button
             onClick={handleRestart}
             className="px-3.5 py-1.5 text-xs font-semibold text-slate-950 bg-amber-400 rounded-md hover:bg-amber-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -1216,9 +1356,9 @@ export default function App() {
 
       {/* Main Game Workspace */}
       <main className="flex-1 flex flex-col items-center justify-center px-4 py-3 max-w-[1120px] w-full mx-auto">
-        <div className="w-full max-w-[896px] rounded-xl border border-slate-800/90 bg-slate-900/90 shadow-2xl overflow-hidden">
+        <div className="game-shell w-full max-w-[896px] rounded-xl border border-slate-800/90 bg-slate-900/90 shadow-2xl overflow-hidden">
           {/* Interactive 6-World Named Selector Grid — Zero Horizontal Scrollbar */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 px-3 py-2 bg-slate-950/80 border-b border-slate-800/90">
+          <div className="level-strip grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5 px-3 py-2 bg-slate-950/80 border-b border-slate-800/90">
             {LEVELS.map((lvl, idx) => {
               const isActive = currentLevelIdx === idx;
               const isDone = completedLevelIds.includes(lvl.id);
@@ -1249,7 +1389,7 @@ export default function App() {
           </div>
 
           {/* Sleek Unified Vietnamese HUD Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-2.5 bg-slate-900 border-b border-slate-800/90 text-xs">
+          <div className="game-hud flex flex-wrap items-center justify-between gap-4 px-5 py-2.5 bg-slate-900 border-b border-slate-800/90 text-xs">
             <div className="flex items-center gap-3 text-slate-400">
               <span>
                 Điểm số{' '}
@@ -1269,6 +1409,8 @@ export default function App() {
               <span className="text-slate-700" aria-hidden="true">
                 ·
               </span>
+              <span className="best-score" title="Điểm cao nhất">Kỷ lục <strong>{bestScore}</strong></span>
+              <span className="text-slate-700 best-divider" aria-hidden="true">·</span>
               <span>
                 Hạ Goomba{' '}
                 <strong className="font-mono font-bold text-sm text-emerald-400 ml-1">
@@ -1277,9 +1419,9 @@ export default function App() {
               </span>
             </div>
 
-            <div className="flex items-center gap-3 text-slate-300">
-              <span className="text-slate-400">{currentLevel.chapterTitle}</span>
-              <span className="text-slate-700" aria-hidden="true">
+            <div className="hud-options flex items-center gap-3 text-slate-300">
+              <span className="hud-chapter text-slate-400">{currentLevel.chapterTitle}</span>
+              <span className="hud-chapter text-slate-700" aria-hidden="true">
                 ·
               </span>
               <button
@@ -1302,19 +1444,27 @@ export default function App() {
                 ) : (
                   <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
                 )}
-                <span>{isMuted ? 'Tắt tiếng' : 'Âm thanh'}</span>
+                <span>{isMuted ? 'Bật tiếng' : 'Âm thanh'}</span>
               </button>
             </div>
           </div>
 
           {/* 2D Canvas Viewport */}
-          <div className="relative w-full aspect-[2/1] bg-[#0F172A] overflow-hidden select-none">
+          <div className="game-viewport relative w-full aspect-[2/1] bg-[#0F172A] overflow-hidden select-none">
             <canvas
               ref={canvasRef}
               width={CANVAS_WIDTH}
               height={CANVAS_HEIGHT}
               className="w-full h-full block"
             />
+
+            {isPaused && (
+              <div className="pause-overlay">
+                <div><h2>Đã tạm dừng</h2>
+                  <button type="button" onClick={() => setIsPaused(false)}><Play size={18} /> Tiếp tục</button>
+                </div>
+              </div>
+            )}
 
             {/* GAME OVER OVERLAY */}
             {gameStatus === 'GAME_OVER' && (
@@ -1407,77 +1557,15 @@ export default function App() {
             )}
           </div>
 
-          {/* Compact Footer Control Deck */}
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-2.5 bg-slate-900 border-t border-slate-800/90 text-xs">
-            <div className="flex flex-wrap items-center gap-2.5 text-slate-400">
-              <span>
-                Di chuyển <strong className="text-slate-200 font-medium">← →</strong>
-              </span>
-              <span className="text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <span>
-                Nhảy <strong className="text-amber-400 font-medium">Phím Cách (Nhấn nhẹ / Giữ)</strong>
-              </span>
-              <span className="text-slate-700" aria-hidden="true">
-                ·
-              </span>
-              <span>
-                Giẫm lên đầu Goomba <strong className="text-emerald-400 font-mono">+100 điểm</strong>
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onMouseDown={() => setVirtualKey('left', true)}
-                onMouseUp={() => setVirtualKey('left', false)}
-                onMouseLeave={() => setVirtualKey('left', false)}
-                onTouchStart={(e) => {
-                  e.preventDefault();
-                  setVirtualKey('left', true);
-                }}
-                onTouchEnd={() => setVirtualKey('left', false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-amber-400 active:text-slate-950 text-slate-200 rounded-md border border-slate-700/80 text-xs font-medium inline-flex items-center gap-1 transition-colors select-none cursor-pointer whitespace-nowrap shrink-0"
-                aria-label="Đi sang trái"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Trái</span>
-              </button>
-
-              <button
-                type="button"
-                onMouseDown={() => setVirtualKey('right', true)}
-                onMouseUp={() => setVirtualKey('right', false)}
-                onMouseLeave={() => setVirtualKey('right', false)}
-                onTouchStart={(e) => {
-                  e.preventDefault();
-                  setVirtualKey('right', true);
-                }}
-                onTouchEnd={() => setVirtualKey('right', false)}
-                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-amber-400 active:text-slate-950 text-slate-200 rounded-md border border-slate-700/80 text-xs font-medium inline-flex items-center gap-1 transition-colors select-none cursor-pointer whitespace-nowrap shrink-0"
-                aria-label="Đi sang phải"
-              >
-                <span>Phải</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onMouseDown={() => setVirtualKey('jump', true)}
-                onMouseUp={() => setVirtualKey('jump', false)}
-                onMouseLeave={() => setVirtualKey('jump', false)}
-                onTouchStart={(e) => {
-                  e.preventDefault();
-                  setVirtualKey('jump', true);
-                }}
-                onTouchEnd={() => setVirtualKey('jump', false)}
-                className="px-3.5 py-1.5 bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 rounded-md text-xs font-semibold inline-flex items-center gap-1 transition-colors select-none cursor-pointer whitespace-nowrap shrink-0"
-                aria-label="Nhảy"
-              >
-                <ArrowUp className="w-3.5 h-3.5" />
-                <span>Nhảy</span>
-              </button>
+          {/* Multi-touch controls support simultaneous movement and jumping. */}
+          <div className="control-deck">
+            <div className="control-hint">Di chuyển <b>← →</b> · Nhảy <b>Space</b></div>
+            <div className="touch-controls">
+              <div className="direction-controls">
+                <TouchControl action="left" label="Đi sang trái" onChange={setVirtualKey}><ArrowLeft size={24} /></TouchControl>
+                <TouchControl action="right" label="Đi sang phải" onChange={setVirtualKey}><ArrowRight size={24} /></TouchControl>
+              </div>
+              <TouchControl action="jump" label="Nhảy" onChange={setVirtualKey}><ArrowUp size={22} /><span>Nhảy</span></TouchControl>
             </div>
           </div>
         </div>

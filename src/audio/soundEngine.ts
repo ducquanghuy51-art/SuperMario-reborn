@@ -2,7 +2,9 @@
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
-  private muted: boolean = false;
+  private muted: boolean = (() => {
+    try { return localStorage.getItem('mario-muted') === 'true'; } catch { return false; }
+  })();
 
   private ensureContext(): AudioContext | null {
     if (this.muted) return null;
@@ -20,6 +22,11 @@ class SoundEngine {
 
   public setMuted(muted: boolean) {
     this.muted = muted;
+    try { localStorage.setItem('mario-muted', String(muted)); } catch { /* Storage unavailable */ }
+  }
+
+  public suspend() {
+    if (this.ctx?.state === 'running') void this.ctx.suspend().catch(() => {});
   }
 
   public isMuted(): boolean {

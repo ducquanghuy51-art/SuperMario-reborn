@@ -1,0 +1,24 @@
+# SuperMario Reborn
+
+Game đi cảnh 2D dùng React, TypeScript, Vite và HTML Canvas. Sáu vùng đất có địa hình riêng, năm kiểu nhân vật, xu, khối thưởng và âm thanh 8-bit tổng hợp bằng Web Audio.
+
+## Chạy bản web
+
+1. Cài Node.js 22.12 trở lên và chạy `npm ci`.
+2. Chạy `npm run dev` rồi mở địa chỉ Vite hiển thị.
+3. Kiểm tra bằng `npm run lint`, `npm test` và `npm run build`.
+
+## Tạo APK hoặc AAB
+
+1. Cài Android Studio, JDK 21, Android SDK Platform 36 và Build Tools 36.0.0. Đặt `JAVA_HOME` và `ANDROID_HOME` nếu dùng dòng lệnh.
+2. Chạy `npm ci` và `npm run android:sync`.
+3. Mở thư mục `android` trong Android Studio, đồng bộ Gradle, chọn thiết bị và bấm Run. Để phân phối, dùng **Build > Generate Signed Bundle / APK**, chọn khóa ký và định dạng APK hoặc AAB.
+4. Trên Windows chạy `cd android` rồi `.\gradlew.bat assembleDebug`. APK nằm trong `android/app/build/outputs/apk/debug/`. Dùng `.\gradlew.bat bundleRelease` để tạo AAB sau khi cấu hình ký. Trên macOS/Linux dùng `./gradlew`.
+
+Workflow `.github/workflows/android-build.yml` tạo APK debug trong Artifacts khi push hoặc chạy thủ công. Tên gói Android là `com.ducquanghuy51.supermarioreborn`.
+
+## Điều khiển
+
+Dùng phím mũi tên hoặc A/D để di chuyển, Space, W hoặc mũi tên lên để nhảy. Trên màn hình cảm ứng, giữ nút trái/phải và chạm Nhảy bằng ngón khác. Nút tạm dừng và nút Back Android điều khiển trạng thái chơi. Ứng dụng lưu màn, nhân vật, âm thanh, điểm cao và các màn đã hoàn thành trên thiết bị. Game chạy ngoại tuyến.
+
+Hình ảnh và tên nhân vật thuộc chủ sở hữu tương ứng. Kiểm tra quyền sử dụng trước khi phân phối công khai.
